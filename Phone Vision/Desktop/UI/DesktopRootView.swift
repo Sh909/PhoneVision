@@ -1,0 +1,357 @@
+#if os(macOS)
+import SwiftUI
+import AppKit
+
+final class DesktopAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { @MainActor in DesktopModel.shared.start() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { DesktopModel.shared.client.disconnect() }
+    }
+}
+
+/// Menu commands and keyboard shortcuts (⌘P photo, ⌘R record, ⌘G rotate, ⌘D disconnect).
+struct DesktopCommands: Commands {
+    var body: some Commands {
+        CommandMenu("Cámara") {
+            Button("Tomar foto") {
+                let c = DesktopModel.shared.client
+                c.takePhoto(destination: .desktop, burst: 1, timerSeconds: 0)
+            }.keyboardShortcut("p")
+            Button("Grabar / detener en la Mac") {
+                let c = DesktopModel.shared.client
+                if c.capture.pcRecording != nil { c.stopPcRecording() } else { c.startPcRecording(.mp4) }
+            }.keyboardShortcut("r")
+            Button("Girar 90°") { DesktopModel.shared.client.rotate() }.keyboardShortcut("g")
+            Button("Webcam virtual encendida/apagada") {
+                let v = DesktopModel.shared.vcam
+                if v.install == .installed { v.enabled.toggle() } else { v.installExtension() }
+            }.keyboardShortcut("k")
+            Divider()
+            Button("Desconectar") { DesktopModel.shared.disconnect() }.keyboardShortcut("d")
+        }
+    }
+}
+
+enum InspectorTab: String, CaseIterable, Identifiable {
+    case stream = "Transmisión", camera = "Cámara", capture = "Capturar", audio = "Audio"
+    var id: String { rawValue }
+}
+
+struct DesktopRootView: View {
+    @ObservedObject private var model = DesktopModel.shared
+    @State private var tab: InspectorTab = .camera
+    @State private var showInspector = true
+
+    private var client: PhoneClient { model.client }
+
+    var body: some View {
+        NavigationSplitView {
+            DeviceSidebar(model: model)
+                .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
+        } detail: {
+            PreviewArea(client: client)
+                .inspector(isPresented: $showInspector) {
+                    VStack(spacing: 0) {
+                        Picker("", selection: $tab) {
+                            ForEach(InspectorTab.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .padding(10)
+                        Divider()
+                        ScrollView {
+                            Group {
+                                switch tab {
+                                case .stream: StreamPanel(client: client)
+                                case .camera: CameraPanel(client: client)
+                                case .capture: CapturePanel(client: client)
+                                case .audio: AudioPanel(client: client)
+                                }
+                            }
+                            .padding(12)
+                        }
+                    }
+                    .inspectorColumnWidth(min: 300, ideal: 330, max: 420)
+                }
+        }
+        .navigationTitle(client.phoneName.map { "PhoneVision — \($0)" } ?? "PhoneVision")
+        .toolbar {
+            ToolbarItemGroup {
+                Button { client.takePhoto(destination: .desktop, burst: 1, timerSeconds: 0) } label: {
+                    Label("Foto", systemImage: "camera")
+                }.disabled(client.stream == nil)
+                Button {
+                    if client.capture.pcRecording != nil { client.stopPcRecording() } else { client.startPcRecording(.mp4) }
+                } label: {
+                    Label(client.capture.pcRecording != nil ? "Detener" : "Grabar",
+                          systemImage: client.capture.pcRecording != nil ? "stop.circle.fill" : "record.circle")
+                }
+                .tint(client.capture.pcRecording != nil ? .red : nil)
+                .disabled(client.stream == nil)
+                Button { client.rotate() } label: { Label("Girar 90°", systemImage: "rotate.right") }
+                    .disabled(client.stream == nil)
+                Button {
+                    if model.vcam.install == .installed { model.vcam.enabled.toggle() } else { tab = .capture; showInspector = true }
+                } label: {
+                    Label("Webcam virtual", systemImage: model.vcam.enabled && model.vcam.connected ? "web.camera.fill" : "web.camera")
+                }
+                .tint(model.vcam.enabled && model.vcam.connected ? .green : nil)
+                Button { showInspector.toggle() } label: { Label("Controles", systemImage: "sidebar.right") }
+            }
+        }
+        .sheet(isPresented: Binding(get: { client.pinPrompt != nil }, set: { if !$0 { client.submitPin(nil) } })) {
+            PinSheet(phone: client.pinPrompt ?? "") { client.submitPin($0) }
+        }
+    }
+}
+
+// MARK: - PIN sheet
+
+struct PinSheet: View {
+    let phone: String
+    let done: (String?) -> Void
+    @State private var pin = ""
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "lock.shield").font(.system(size: 36)).foregroundStyle(.tint)
+            Text("Emparejar con \(phone)").font(.headline)
+            Text("Escribe el PIN de 6 dígitos que muestra el teléfono.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            TextField("000000", text: $pin)
+                .font(.system(size: 28, weight: .semibold, design: .monospaced))
+                .multilineTextAlignment(.center)
+                .frame(width: 180)
+                .onChange(of: pin) { _, v in pin = String(v.filter(\.isNumber).prefix(6)) }
+                .onSubmit { if pin.count == 6 { done(pin) } }
+            HStack {
+                Button("Cancelar", role: .cancel) { done(nil) }.keyboardShortcut(.cancelAction)
+                Button("Emparejar") { done(pin) }.keyboardShortcut(.defaultAction).disabled(pin.count != 6)
+            }
+        }
+        .padding(28)
+        .frame(width: 340)
+    }
+}
+
+// MARK: - Sidebar
+
+struct DeviceSidebar: View {
+    @ObservedObject var model: DesktopModel
+
+    var body: some View {
+        List {
+            Section("Por cable USB") {
+                if model.iphones.isEmpty && model.androids.isEmpty {
+                    Text("Conecta el teléfono con un cable").foregroundStyle(.secondary).font(.callout)
+                }
+                ForEach(model.iphones) { d in
+                    let t = ConnectTarget.iphoneUsb(d)
+                    DeviceRow(symbol: "iphone", title: model.label(d), subtitle: "iPhone · USB",
+                              current: model.isCurrent(t)) { model.connect(t, label: model.label(d)) }
+                }
+                ForEach(model.androids) { d in
+                    let t = ConnectTarget.androidUsb(d)
+                    DeviceRow(symbol: "smartphone", title: model.label(d),
+                              subtitle: d.ready ? "Android · USB" : "Android · \(d.state) (acepta la depuración USB)",
+                              current: model.isCurrent(t), enabled: d.ready) { model.connect(t, label: model.label(d)) }
+                        .contextMenu { Button("Abrir app en el teléfono") { model.launchAndroidApp(d) } }
+                }
+                if !model.adbAvailable {
+                    Text("Para Android instala las platform-tools (adb).").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section("Teléfonos en la red") {
+                if model.wifi.phones.isEmpty {
+                    Text("Buscando…").foregroundStyle(.secondary).font(.callout)
+                }
+                ForEach(model.wifi.phones) { p in
+                    let t = ConnectTarget.wifi(endpoint: p.endpoint, label: p.name, shortId: p.shortId)
+                    DeviceRow(symbol: "wifi", title: p.name, subtitle: model.isTrusted(p) ? "Wi-Fi · emparejado" : "Wi-Fi · requiere PIN",
+                              current: model.isCurrent(t)) { model.connect(t, label: p.name) }
+                }
+                if let e = model.wifi.error { Text(e).font(.caption).foregroundStyle(.orange) }
+            }
+            Section("Conexión manual") {
+                HStack {
+                    TextField("IP del teléfono", text: $model.manualHost)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { model.connectManual() }
+                    Button("Conectar") { model.connectManual() }
+                }
+            }
+            if !model.trusted.isEmpty {
+                Section("Emparejados") {
+                    ForEach(model.trusted) { p in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(p.name.isEmpty ? "Teléfono" : p.name)
+                                Text(Fingerprint.display(p.fingerprint)).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Olvidar") { model.forget(p) }.buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+            Section {
+                Toggle("Conectar automáticamente", isOn: $model.autoConnect)
+                if model.client.isActive {
+                    Button("Desconectar", role: .destructive) { model.disconnect() }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+}
+
+struct DeviceRow: View {
+    let symbol: String
+    let title: String
+    let subtitle: String
+    let current: Bool
+    var enabled = true
+    let connect: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).frame(width: 20).foregroundStyle(current ? Color.green : Color.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if current {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            } else {
+                Button("Conectar", action: connect).buttonStyle(.borderless).disabled(!enabled)
+            }
+        }
+    }
+}
+
+// MARK: - Preview
+
+struct PreviewArea: View {
+    @ObservedObject var client: PhoneClient
+    @State private var focusPoint: CGPoint?
+    @State private var focusToken = 0
+    @State private var showStats = true
+
+    private var rotation: Int { ((client.stream?.sensorOrientation ?? 0) + client.userRotation) % 360 }
+
+    var body: some View {
+        ZStack {
+            VideoSurface(pipeline: client.pipeline, rotation: rotation) { p, size in tapped(p, size) }
+            if client.stream == nil { statusOverlay }
+            if let f = focusPoint {
+                RoundedRectangle(cornerRadius: 3).stroke(Color.yellow, lineWidth: 2)
+                    .frame(width: 70, height: 70)
+                    .position(f)
+                    .allowsHitTesting(false)
+            }
+            VStack {
+                HStack(alignment: .top) {
+                    if showStats && client.stream != nil { StatsOverlay(client: client) }
+                    Spacer()
+                }
+                Spacer()
+                if let n = client.notice ?? client.capture.message {
+                    Text(n).font(.callout).padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule())
+                        .onTapGesture { client.notice = nil; client.capture.message = nil }
+                        .padding(.bottom, 12)
+                }
+            }
+            .padding(10)
+        }
+        .background(Color.black)
+        .contextMenu {
+            Toggle("Estadísticas", isOn: $showStats)
+            Button("Girar 90°") { client.rotate() }
+        }
+    }
+
+    private var statusOverlay: some View {
+        VStack(spacing: 12) {
+            switch client.phase {
+            case .disconnected:
+                Image(systemName: "iphone.gen3.radiowaves.left.and.right").font(.system(size: 52)).foregroundStyle(.secondary)
+                Text("Conecta tu teléfono").font(.title2)
+                Text("Por cable USB (iPhone o Android) o elige uno en «Teléfonos en la red».")
+                    .foregroundStyle(.secondary)
+            case .connecting, .reconnecting, .connected, .pairing, .streaming:
+                ProgressView().controlSize(.large)
+                Text(phaseText).font(.title3)
+            }
+            if let e = client.error {
+                Text(e).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 420)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding()
+    }
+
+    private var phaseText: String {
+        let who = client.phoneName ?? client.targetLabel ?? "el teléfono"
+        switch client.phase {
+        case .connecting: return "Conectando con \(who)…"
+        case .reconnecting: return "Reconectando con \(who)…"
+        case .pairing: return "Emparejando con \(who)…"
+        case .connected: return "Conectado a \(who). Esperando video…"
+        default: return ""
+        }
+    }
+
+    private func tapped(_ p: CGPoint, _ size: CGSize) {
+        guard let s = client.stream, (client.camera.capabilities?.controls.afRegions ?? 0) > 0 else { return }
+        guard let (x, y) = FrameGeometry.viewToFrame(px: p.x, py: p.y, viewW: size.width, viewH: size.height,
+                                                     frameW: s.width, frameH: s.height, rotation: rotation) else { return }
+        client.tapToFocus(x: x, y: y)
+        focusPoint = p
+        focusToken += 1
+        let token = focusToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if focusToken == token { focusPoint = nil } }
+    }
+}
+
+struct StatsOverlay: View {
+    @ObservedObject var client: PhoneClient
+
+    var body: some View {
+        let s = client.stats
+        VStack(alignment: .leading, spacing: 2) {
+            if let st = client.stream {
+                Text("\(st.width)×\(st.height) · \(st.codec == .h264 ? "H.264" : "H.265") · \(client.transport?.rawValue ?? "")")
+            }
+            Text(String(format: "%.0f fps recibidos · %.0f mostrados · %.1f Mbps", s.receivedFps, s.displayedFps, Double(s.bitrateBps) / 1e6))
+            Text("Latencia \(ms(s.latencyMs)) (teléfono \(ms(s.phoneLatencyMs)), red \(ms(s.networkLatencyMs))) · RTT \(ms(s.rttMs))")
+            if s.droppedPackets > 0 { Text("Descartados: \(s.droppedPackets)") }
+            if let p = s.phone {
+                Text("Batería \(p.batteryPercent >= 0 ? "\(p.batteryPercent) %" : "?")\(p.charging ? " ⚡︎" : "") · \(thermal(p.thermalStatus))")
+            }
+            if s.audioFps > 0 { Text("Audio \(Int(s.audioFps)) paquetes/s · \(ms(s.audioLatencyMs))") }
+            if let d = s.decoder { Text(d).foregroundStyle(.secondary) }
+        }
+        .font(.caption.monospacedDigit())
+        .foregroundStyle(.white)
+        .padding(8)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func ms(_ v: Double?) -> String { v.map { String(format: "%.0f ms", $0) } ?? "–" }
+
+    private func thermal(_ s: Int) -> String {
+        switch s {
+        case 0: return "temperatura normal"
+        case 1, 2: return "tibio"
+        case 3: return "caliente"
+        case 4...: return "muy caliente"
+        default: return "temperatura ?"
+        }
+    }
+}
+#endif

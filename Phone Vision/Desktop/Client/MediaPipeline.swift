@@ -1,0 +1,213 @@
+#if os(macOS)
+import Foundation
+import AVFoundation
+import CoreVideo
+
+struct ClientStats: Equatable {
+    var receivedFps: Double = 0
+    var displayedFps: Double = 0
+    var bitrateBps: Int64 = 0
+    /// Capture on the phone → shown on the Mac (excludes the monitor).
+    var latencyMs: Double?
+    /// Capture → queued on the phone (camera + encoder).
+    var phoneLatencyMs: Double?
+    /// Queued on the phone → received here (transport).
+    var networkLatencyMs: Double?
+    var rttMs: Double?
+    var droppedPackets: Int64 = 0
+    var decoder: String?
+    var audioFps: Double = 0
+    var audioLatencyMs: Double?
+    var phone: DeviceStatus?
+}
+
+/// Everything on the media hot path, off the main thread: receive stats, clock sync, the
+/// GOP-aware decode queue, VideoToolbox decoding, display, PC recording and audio playback.
+final class MediaPipeline: @unchecked Sendable {
+    private let lock = NSLock()
+    private let clock = ClockSync()
+    private let receiveRate = RateMeter()
+    private let displayRate = RateMeter()
+    private let audioRate = RateMeter()
+    private let latency = LatencyStats()
+    private let phoneLatency = LatencyStats()
+    private let networkLatency = LatencyStats()
+    private let audioLatency = LatencyStats()
+    private var lastPongUs: Int64 = 0
+
+    private let decodeDispatch = DispatchQueue(label: "pv-decoder", qos: .userInteractive)
+    private var decodeQueue: VideoSendQueue?
+    private var decoder: VideoDecoder?
+    private var stream: StreamStarted?
+    private var recorderRef: StreamRecorder?
+    private var audioPlayerRef: AudioPlayer?
+    private var layerRef: AVSampleBufferDisplayLayer?
+    private var latestFrame: CVPixelBuffer?
+    private var decoderDescription: String?
+    private var userRotationValue = 0
+    /// Virtual camera sink; frames are pushed upright (sensor + user rotation).
+    var vcam: VirtualCameraFeeder?
+
+    var userRotation: Int {
+        get { lock.lock(); defer { lock.unlock() }; return userRotationValue }
+        set { lock.lock(); userRotationValue = newValue; lock.unlock() }
+    }
+
+    /// Asks the phone for a keyframe (decoder resync or decode queue overflow).
+    var requestKeyframe: (() -> Void)?
+    var onRecorderFailure: ((String) -> Void)?
+
+    // MARK: Session
+
+    func reset() {
+        lock.lock()
+        clock.reset(); receiveRate.reset(); displayRate.reset(); audioRate.reset()
+        latency.reset(); phoneLatency.reset(); networkLatency.reset(); audioLatency.reset()
+        lastPongUs = monotonicTimeUs()
+        decodeQueue?.close()
+        let q = VideoSendQueue(capacity: 15, onCongestion: { [weak self] in self?.requestKeyframe?() }) { [weak self] packet, done in
+            self?.decodeDispatch.async {
+                self?.decode(packet)
+                done()
+            }
+        }
+        decodeQueue = q
+        lock.unlock()
+    }
+
+    func shutdown() {
+        lock.lock()
+        decodeQueue?.close()
+        decodeQueue = nil
+        stream = nil
+        lock.unlock()
+        decodeDispatch.async { [weak self] in
+            self?.decoder?.invalidate()
+            self?.decoder = nil
+        }
+        setAudioPlayer(nil)
+        flushDisplay()
+    }
+
+    func setStream(_ s: StreamStarted?) {
+        lock.lock(); stream = s; lock.unlock()
+        if s == nil { decodeQueue?.clear() }
+    }
+
+    var layer: AVSampleBufferDisplayLayer? {
+        get { lock.lock(); defer { lock.unlock() }; return layerRef }
+        set { lock.lock(); layerRef = newValue; lock.unlock() }
+    }
+
+    var lastFrame: CVPixelBuffer? { lock.lock(); defer { lock.unlock() }; return latestFrame }
+
+    func flushDisplay() {
+        let l = layer
+        DispatchQueue.main.async { l?.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil) }
+        lock.lock(); latestFrame = nil; lock.unlock()
+    }
+
+    // MARK: Clock
+
+    func pong(_ p: Pong) {
+        let now = monotonicTimeUs()
+        lock.lock()
+        lastPongUs = now
+        clock.addSample(localSendUs: p.echoSenderTimeUs, remoteUs: p.responderTimeUs, localReceiveUs: now)
+        lock.unlock()
+    }
+
+    var sinceLastPongUs: Int64 { lock.lock(); defer { lock.unlock() }; return monotonicTimeUs() - lastPongUs }
+
+    // MARK: Incoming media (connection queue)
+
+    func video(_ p: VideoPacket) {
+        recorder?.write(p) // before any decode-side dropping: the file gets every frame
+        let now = monotonicTimeUs()
+        lock.lock()
+        receiveRate.record(now, bytes: p.data.count)
+        phoneLatency.record(Double(p.sendTimeUs - p.captureTimeUs) / 1000)
+        if let sent = clock.remoteToLocal(p.sendTimeUs) { networkLatency.record(Double(now - sent) / 1000) }
+        let q = decodeQueue
+        lock.unlock()
+        q?.offer(p)
+    }
+
+    func audio(_ p: VideoPacket) {
+        let now = monotonicTimeUs()
+        lock.lock()
+        audioRate.record(now)
+        if let local = clock.remoteToLocal(p.captureTimeUs) { audioLatency.record(Double(now - local) / 1000) }
+        let player = audioPlayerRef
+        lock.unlock()
+        recorder?.writeAudio(p)
+        player?.play(p.data)
+    }
+
+    private func decode(_ p: VideoPacket) {
+        lock.lock()
+        let s = stream
+        lock.unlock()
+        guard let s else { return }
+        if decoder?.codec != s.codec {
+            decoder?.invalidate()
+            let d = VideoDecoder(codec: s.codec)
+            d.onFrame = { [weak self] pb, capture in self?.display(pb, captureUs: capture) }
+            decoder = d
+            lock.lock(); decoderDescription = d.description; lock.unlock()
+        }
+        do {
+            try decoder?.decode(p)
+        } catch {
+            Log.error("Decode: \(error.localizedDescription)")
+            requestKeyframe?()
+        }
+    }
+
+    private func display(_ pb: CVPixelBuffer, captureUs: Int64) {
+        let now = monotonicTimeUs()
+        lock.lock()
+        displayRate.record(now)
+        if let local = clock.remoteToLocal(captureUs) { latency.record(Double(now - local) / 1000) }
+        latestFrame = pb
+        let l = layerRef
+        let rotation = (stream?.sensorOrientation ?? 0) + userRotationValue
+        lock.unlock()
+        vcam?.push(pb, rotation: rotation)
+        guard let l, let sb = DisplayBuffers.sampleBuffer(pb) else { return }
+        let renderer = l.sampleBufferRenderer
+        if renderer.status == .failed { renderer.flush() }
+        renderer.enqueue(sb)
+    }
+
+    // MARK: Recording and audio
+
+    var recorder: StreamRecorder? {
+        get { lock.lock(); defer { lock.unlock() }; return recorderRef }
+        set { lock.lock(); recorderRef = newValue; lock.unlock() }
+    }
+
+    func setAudioPlayer(_ p: AudioPlayer?) {
+        lock.lock()
+        let old = audioPlayerRef
+        audioPlayerRef = p
+        lock.unlock()
+        old?.stop()
+    }
+
+    var audioPlayer: AudioPlayer? { lock.lock(); defer { lock.unlock() }; return audioPlayerRef }
+
+    // MARK: Stats
+
+    func snapshot(phone: DeviceStatus?) -> ClientStats {
+        let now = monotonicTimeUs()
+        lock.lock(); defer { lock.unlock() }
+        return ClientStats(
+            receivedFps: receiveRate.eventsPerSecond(now), displayedFps: displayRate.eventsPerSecond(now),
+            bitrateBps: receiveRate.bitsPerSecond(now), latencyMs: latency.averageMs, phoneLatencyMs: phoneLatency.averageMs,
+            networkLatencyMs: networkLatency.averageMs, rttMs: clock.lastRttUs.map { Double($0) / 1000 },
+            droppedPackets: decodeQueue?.dropped ?? 0, decoder: decoderDescription,
+            audioFps: audioRate.eventsPerSecond(now), audioLatencyMs: audioLatency.averageMs, phone: phone)
+    }
+}
+#endif

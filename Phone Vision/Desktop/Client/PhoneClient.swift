@@ -1,0 +1,602 @@
+#if os(macOS)
+import Foundation
+import Network
+import Combine
+import AppKit
+import CoreVideo
+
+enum Phase: String { case disconnected, connecting, pairing, connected, streaming, reconnecting }
+enum LinkTransport: String { case usb = "USB", wifi = "Wi-Fi" }
+
+/// Where to connect. USB targets go through usbmuxd (iPhone) or adb (Android); Wi-Fi uses TLS + pairing.
+enum ConnectTarget: Hashable {
+    case iphoneUsb(UsbIPhone)
+    case androidUsb(AdbDevice)
+    case wifi(endpoint: NWEndpoint, label: String, shortId: String)
+    /// Plain TCP (an `adb forward` port, or the Simulator's loopback port when testing).
+    case tcp(host: String, port: UInt16)
+
+    var transport: LinkTransport {
+        if case .wifi = self { return .wifi }
+        return .usb
+    }
+
+    /// Stable key (USB serial / service name / host).
+    var key: String {
+        switch self {
+        case .iphoneUsb(let d): return "usb:" + d.udid
+        case .androidUsb(let d): return "adb:" + d.serial
+        case .wifi(let e, _, _): return "wifi:\(e)"
+        case .tcp(let h, let p): return "tcp:\(h):\(p)"
+        }
+    }
+
+    var usbSerial: String? {
+        switch self {
+        case .iphoneUsb(let d): return d.udid
+        case .androidUsb(let d): return d.serial
+        case .wifi, .tcp: return nil
+        }
+    }
+}
+
+struct CameraUIState: Equatable {
+    var capabilities: CameraCapabilities?
+    var live: CameraState?
+    var controls = CameraControls()
+}
+
+struct PcRecording: Equatable {
+    let url: URL
+    let startedAt: Date
+    var bytes: Int64 = 0
+}
+
+struct CaptureUIState: Equatable {
+    var photos: [PhotoResult] = []
+    var phoneRecording: RecordingStatus?
+    var pcRecording: PcRecording?
+    var transfers: [FileReceiver.Transfer] = []
+    var lastSaved: URL?
+    var message: String?
+}
+
+struct AudioUIState: Equatable {
+    var active = false
+    var sampleRate = 48_000
+    var channels = 1
+    var config = Data()
+    var listening = true
+    var device: AudioOutputDevice?
+    var volume: Float = 1
+    var error: String?
+}
+
+/// Desktop side of a session with one phone (port of Kotlin `PhoneClient`). State lives on the
+/// main actor; media runs in `MediaPipeline`.
+@MainActor
+final class PhoneClient: ObservableObject {
+    @Published private(set) var phase: Phase = .disconnected
+    @Published private(set) var target: ConnectTarget?
+    @Published private(set) var targetLabel: String?
+    @Published private(set) var phoneName: String?
+    @Published private(set) var phoneId: String?
+    @Published private(set) var transport: LinkTransport?
+    @Published private(set) var stream: StreamStarted?
+    @Published private(set) var error: String?
+    @Published var notice: String?
+    @Published private(set) var stats = ClientStats()
+    @Published private(set) var camera = CameraUIState()
+    @Published var capture = CaptureUIState()
+    @Published private(set) var audio = AudioUIState()
+    /// Name of the phone asking for its PIN (pairing sheet), nil when not pairing.
+    @Published private(set) var pinPrompt: String?
+    /// Extra clockwise rotation chosen by the user ("Girar 90°").
+    @Published var userRotation = 0 { didSet { pipeline.userRotation = userRotation } }
+
+    let pipeline = MediaPipeline()
+    let trust: TrustStore
+    let settings: DesktopSettings
+    private(set) var config: StreamConfig
+    private var connection: FramedConnection?
+    private var userClosed = true
+    private var reconnectTask: Task<Void, Never>?
+    private var tickTimer: Timer?
+    private var pingId: Int64 = 0
+    private var lastControlsSent = Date.distantPast
+    private var lastStatus: DeviceStatus?
+    private var pinContinuation: CheckedContinuation<String?, Never>?
+    private var photoRequestId = 0
+    private var lensChosen = false
+    private var reconnectAttempts = 0
+    lazy var receiver = FileReceiver { [settings] kind in kind == "video" ? settings.videosDir : settings.photosDir }
+
+    let desktopName = Host.current().localizedName ?? "Mac"
+
+    init(trust: TrustStore, settings: DesktopSettings) {
+        self.trust = trust
+        self.settings = settings
+        config = settings.streamConfig
+        if ProcessInfo.processInfo.environment["PHONEVISION_AUDIO"] == "1" { config.audio = true }
+        audio.listening = settings.listenAudio
+        pipeline.requestKeyframe = { [weak self] in Task { @MainActor in self?.send(.requestKeyframe) } }
+    }
+
+    var isActive: Bool { phase != .disconnected }
+
+    // MARK: - Connection lifecycle
+
+    func connect(_ t: ConnectTarget, label: String) {
+        closeConnection()
+        target = t
+        targetLabel = label
+        phoneId = nil
+        reconnectAttempts = 0
+        userClosed = false
+        reconnectTask?.cancel()
+        Task { await open(reconnecting: false) }
+    }
+
+    func disconnect() {
+        userClosed = true
+        reconnectTask?.cancel()
+        closeConnection()
+        resetState()
+    }
+
+    private func resetState() {
+        phase = .disconnected
+        target = nil
+        targetLabel = nil
+        phoneName = nil
+        stream = nil
+        transport = nil
+        error = nil
+        notice = nil
+        camera = CameraUIState()
+        stats = ClientStats()
+    }
+
+    private func open(reconnecting: Bool) async {
+        guard let t = target else { return }
+        phase = reconnecting ? .reconnecting : .connecting
+        error = reconnecting ? error : nil
+        var conn: FramedConnection?
+        do {
+            let fingerprint = FingerprintBox()
+            let nw: NWConnection
+            switch t {
+            case .iphoneUsb(let d): nw = try await UsbMux.connect(deviceId: d.deviceId, port: WireProtocol.usbPort)
+            case .androidUsb(let d): nw = try await Adb.connect(serial: d.serial, port: WireProtocol.usbPort)
+            case .wifi(let endpoint, _, _):
+                nw = NWConnection(to: endpoint, using: Transports.pinLaterTLS { fingerprint.set($0) })
+            case .tcp(let host, let port):
+                nw = NWConnection(host: .init(host), port: .init(rawValue: port)!, using: Transports.plain())
+            }
+            let c = FramedConnection(connection: nw, label: "pv-client")
+            conn = c
+            try await c.open(timeout: 5)
+            let ack: HelloAck
+            if t.transport == .wifi {
+                guard let fp = fingerprint.get() else { throw TransportError("El teléfono no presentó certificado") }
+                c.peerFingerprint = fp
+                let known = trust.find(fp)
+                let first = try await Handshake.asClient(c, deviceName: desktopName, deviceId: trust.desktopId, authToken: known?.token ?? "")
+                if first.pairingRequired {
+                    try await pair(c, ack: first, fingerprint: fp, host: hostDescription(nw))
+                    var a = first
+                    a.accepted = true
+                    a.pairingRequired = false
+                    ack = a
+                } else {
+                    if var k = known {
+                        k.name = first.deviceName
+                        k.lastHost = hostDescription(nw)
+                        trust.save(k)
+                    }
+                    ack = first
+                }
+            } else {
+                ack = try await Handshake.asClient(c, deviceName: desktopName, deviceId: trust.desktopId, authToken: "")
+                if let serial = t.usbSerial, !ack.deviceId.isEmpty {
+                    settings.usbIdentities[serial] = ack.deviceId
+                    settings.usbNames[serial] = ack.deviceName
+                }
+            }
+            guard !userClosed, target == t else { c.close(); return }
+            startSession(c, ack: ack, transport: t.transport)
+        } catch let e as Handshake.Rejected {
+            conn?.close()
+            if e.code == .busy {
+                scheduleReconnect(e.message)
+            } else {
+                userClosed = true
+                phase = .disconnected
+                error = e.message
+            }
+        } catch let e as PairingError {
+            conn?.close()
+            userClosed = true
+            phase = .disconnected
+            pinPrompt = nil
+            error = "Emparejamiento: \(e.message)"
+        } catch {
+            conn?.close()
+            scheduleReconnect(friendly(error))
+        }
+    }
+
+    private func hostDescription(_ c: NWConnection) -> String {
+        if case .hostPort(let h, _) = c.currentPath?.remoteEndpoint ?? c.endpoint { return "\(h)" }
+        return "\(c.endpoint)"
+    }
+
+    /// PIN pairing; the fingerprint is the one negotiated in TLS, so the channel binding detects a MITM.
+    private func pair(_ c: FramedConnection, ack: HelloAck, fingerprint: String, host: String) async throws {
+        phase = .pairing
+        phoneName = ack.deviceName
+        let name = desktopName
+        let phone = ack.deviceName.isEmpty ? "el teléfono" : ack.deviceName
+        let token = try await withTimeout(150, "Tiempo de emparejamiento agotado") { [weak self] in
+            try await PairingFlow.desktop(io: c, desktopName: name, phoneFingerprintSeen: fingerprint) {
+                await self?.askPin(phone) ?? nil
+            }
+        }
+        pinPrompt = nil
+        if !ack.deviceId.isEmpty && ack.deviceId.caseInsensitiveCompare(fingerprint) != .orderedSame {
+            throw PairingError("El teléfono anunció una identidad distinta de su certificado")
+        }
+        trust.save(TrustedPhone(fingerprint: fingerprint, name: ack.deviceName, token: token, lastHost: host))
+        Log.info("Paired with \(ack.deviceName) (\(Fingerprint.display(fingerprint)))")
+    }
+
+    private func askPin(_ phone: String) async -> String? {
+        if let pin = ProcessInfo.processInfo.environment["PHONEVISION_PIN"] { return pin }
+        pinPrompt = phone
+        return await withCheckedContinuation { cont in pinContinuation = cont }
+    }
+
+    /// Called by the PIN sheet (nil = cancel).
+    func submitPin(_ pin: String?) {
+        pinPrompt = nil
+        let c = pinContinuation
+        pinContinuation = nil
+        c?.resume(returning: pin)
+    }
+
+    private func startSession(_ c: FramedConnection, ack: HelloAck, transport t: LinkTransport) {
+        pipeline.reset()
+        connection = c
+        transport = t
+        phoneId = ack.deviceId.isEmpty ? nil : ack.deviceId
+        phoneName = ack.deviceName
+        let pipe = pipeline
+        let receiver = self.receiver
+        c.onVideo = { pipe.video($0) }
+        c.onAudio = { pipe.audio($0) }
+        c.onControl = { [weak self] m in
+            switch m {
+            case .pong(let p): pipe.pong(p)
+            case .fileChunk(let chunk):
+                let result = Result { try receiver.accept(chunk) }
+                Task { @MainActor in self?.handleTransfer(result) }
+            default: Task { @MainActor in self?.handle(m) }
+            }
+        }
+        c.onClosed = { [weak self, weak c] e in Task { @MainActor in self?.connectionLost(c, e) } }
+        c.startReading()
+        reconnectAttempts = 0
+        phase = .connected
+        error = nil
+        notice = nil
+        c.sendControl(.startStream(StartStream(config: config)))
+        tickTimer?.invalidate()
+        tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        tick()
+        Log.info("Connected to \(ack.deviceName) over \(t.rawValue)")
+    }
+
+    private func scheduleReconnect(_ reason: String) {
+        guard !userClosed else { return }
+        phase = .reconnecting
+        stream = nil
+        error = reason
+        reconnectTask?.cancel()
+        reconnectTask = Task { [weak self] in
+            // Backoff 2 → 4 → 8 → 15 s while the phone does not answer.
+            let delay = min(15.0, 2.0 * pow(2.0, Double(self?.reconnectAttempts ?? 0)))
+            self?.reconnectAttempts += 1
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self, !Task.isCancelled, !self.userClosed, self.connection == nil else { return }
+            await self.open(reconnecting: true)
+        }
+    }
+
+    private func closeConnection() {
+        stopPcRecording(reason: "desconectado")
+        stopAudio(nil)
+        tickTimer?.invalidate()
+        tickTimer = nil
+        if let c = connection {
+            connection = nil
+            c.onClosed = nil
+            c.sendControl(.stopStream)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { c.close() }
+        }
+        submitPin(nil)
+        pipeline.shutdown()
+    }
+
+    private func connectionLost(_ c: FramedConnection?, _ e: Error?) {
+        guard let c, connection === c else { return }
+        stopPcRecording(reason: "se perdió la conexión")
+        stopAudio(nil)
+        connection = nil
+        tickTimer?.invalidate()
+        pipeline.shutdown()
+        Log.info("Connection lost: \(e?.localizedDescription ?? "closed by phone")")
+        if userClosed {
+            resetState()
+        } else {
+            scheduleReconnect(e.map(friendly) ?? "El teléfono cerró la conexión")
+        }
+    }
+
+    private func tick() {
+        guard let c = connection else { return }
+        if pipeline.sinceLastPongUs > 6_000_000 {
+            Log.error("Heartbeat timeout")
+            c.close()
+            return
+        }
+        pingId += 1
+        c.sendControl(.ping(Ping(id: pingId, senderTimeUs: monotonicTimeUs())))
+        stats = pipeline.snapshot(phone: lastStatus)
+        if let path = ProcessInfo.processInfo.environment["PHONEVISION_STATS_FILE"] {
+            let s = stats
+            var luma = -1.0
+            if let pb = pipeline.lastFrame {
+                CVPixelBufferLockBaseAddress(pb, .readOnly)
+                if let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0)?.assumingMemoryBound(to: UInt8.self) {
+                    let w = CVPixelBufferGetWidthOfPlane(pb, 0), h = CVPixelBufferGetHeightOfPlane(pb, 0)
+                    let stride = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
+                    var sum = 0, n = 0
+                    for y in Swift.stride(from: 0, to: h, by: 16) { for x in Swift.stride(from: 0, to: w, by: 16) { sum += Int(base[y * stride + x]); n += 1 } }
+                    luma = Double(sum) / Double(max(n, 1))
+                }
+                CVPixelBufferUnlockBaseAddress(pb, .readOnly)
+            }
+            let feeder = pipeline.vcam
+            let vcamInfo = "vcam=\(feeder?.isRunning == true ? "on" : "off") sent=\(feeder?.framesSent ?? 0) err=\(feeder?.lastError ?? "-") "
+            let line = vcamInfo + String(format: "luma=%.0f rot=%d phase=%@ stream=%@ rx=%.0f shown=%.0f kbps=%lld lat=%.1f phone=%.1f net=%.1f rtt=%.1f drop=%lld dec=%@ audio=%.0f cams=%d controls=%@ msg=%@\n",
+                              luma, stream?.sensorOrientation ?? -1, phase.rawValue, stream.map { "\($0.width)x\($0.height)@\($0.fps)" } ?? "-", s.receivedFps, s.displayedFps,
+                              s.bitrateBps / 1000, s.latencyMs ?? -1, s.phoneLatencyMs ?? -1, s.networkLatencyMs ?? -1, s.rttMs ?? -1,
+                              s.droppedPackets, s.decoder ?? "-", s.audioFps, camera.capabilities?.cameras.count ?? 0,
+                              "\(camera.live?.zoomRatio ?? 0)", (capture.message ?? notice ?? error ?? "-"))
+            if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+            else { try? line.write(toFile: path, atomically: true, encoding: .utf8) }
+        }
+        if let rec = pipeline.recorder, var r = capture.pcRecording {
+            r.bytes = rec.bytesWritten
+            capture.pcRecording = r
+        }
+    }
+
+    func send(_ m: ControlMessage) { connection?.sendControl(m) }
+
+    private func friendly(_ e: Error) -> String {
+        if let ne = e as? NWError {
+            switch ne {
+            case .posix(let code) where code == .ECONNREFUSED:
+                return "No se pudo conectar: ¿está abierta PhoneVision en el teléfono?"
+            case .posix(let code) where code == .ETIMEDOUT: return "El teléfono no respondió a tiempo"
+            case .tls: return "Error de TLS con el teléfono"
+            default: break
+            }
+        }
+        return e.localizedDescription
+    }
+
+    // MARK: - Incoming control messages (main actor)
+
+    private func handle(_ m: ControlMessage) {
+        switch m {
+        case .streamStarted(let s):
+            if let prev = stream, prev.codec != s.codec || prev.width != s.width || prev.height != s.height {
+                stopPcRecording(reason: "cambió el formato del stream")
+            }
+            stream = s
+            pipeline.setStream(s)
+            phase = .streaming
+            error = nil
+        case .streamStopped(let s):
+            stream = nil
+            pipeline.setStream(nil)
+            pipeline.flushDisplay()
+            phase = .connected
+            notice = s.reason.isEmpty ? nil : s.reason
+        case .deviceStatus(let s):
+            lastStatus = s
+        case .audioStarted(let a): startAudio(a)
+        case .audioStopped(let a): stopAudio(a.reason.isEmpty ? nil : a.reason)
+        case .cameraCapabilities(let caps):
+            let same = camera.capabilities?.activeCameraId == caps.activeCameraId
+            camera.capabilities = caps
+            if !same { camera.controls = CameraControls() }
+            // A remembered lens this phone does not have (another phone, the Simulator's pattern…): forget it.
+            if !config.cameraId.isEmpty && !caps.cameras.contains(where: { $0.id == config.cameraId }) {
+                config.cameraId = ""
+                settings.streamConfig = config
+            }
+            // Diagnostics: PHONEVISION_LENS=<part of the lens name> picks that camera once.
+            if let want = ProcessInfo.processInfo.environment["PHONEVISION_LENS"], !lensChosen,
+               let cam = caps.cameras.first(where: { $0.name.localizedCaseInsensitiveContains(want) }), cam.id != caps.activeCameraId {
+                lensChosen = true
+                selectCamera(cam.id)
+            }
+        case .cameraState(let st):
+            camera.live = st
+            if let c = st.controls, Date().timeIntervalSince(lastControlsSent) > 1 { camera.controls = c }
+        case .photoResult(let p):
+            capture.photos = Array(([p] + capture.photos).prefix(20))
+            if !p.error.isEmpty { capture.message = "Foto: \(p.error)" }
+            else if p.fileId.isEmpty { capture.message = "Foto guardada en el teléfono (\(p.width)×\(p.height))" }
+            else { capture.message = "Foto \(p.width)×\(p.height): recibiendo…" }
+        case .recordingStatus(let r):
+            capture.phoneRecording = r
+            if !r.error.isEmpty { capture.message = "Grabación en el teléfono: \(r.error)" }
+            else if !r.active && !r.fileId.isEmpty { capture.message = "Video guardado en el teléfono: \(r.name)" }
+        case .error(let e):
+            Log.info("Phone error \(e.code): \(e.message)")
+            if e.fatal { error = e.message } else { notice = e.message }
+        default:
+            break
+        }
+    }
+
+    private func handleTransfer(_ result: Result<FileReceiver.Transfer, Error>) {
+        switch result {
+        case .success(let t):
+            capture.transfers = Array((capture.transfers.filter { $0.fileId != t.fileId } + [t]).suffix(10))
+            if t.done {
+                capture.message = "Guardado en la Mac: \(t.file?.path ?? t.name)"
+                capture.lastSaved = t.file
+            }
+        case .failure(let e):
+            capture.message = "Error al guardar: \(e.localizedDescription)"
+        }
+    }
+
+    // MARK: - Commands
+
+    func updateConfig(_ c: StreamConfig) {
+        config = c
+        settings.streamConfig = c
+        send(.startStream(StartStream(config: c)))
+    }
+
+    func selectCamera(_ id: String) {
+        // Only a real change restarts the phone camera (SwiftUI may call pickers' setters on appear).
+        guard id != camera.capabilities?.activeCameraId else { return }
+        var c = config
+        c.cameraId = id
+        updateConfig(c)
+    }
+
+    /// Complete desired state; shown immediately (optimistic).
+    func setControls(_ c: CameraControls) {
+        lastControlsSent = Date()
+        camera.controls = c
+        send(.setCameraControls(SetCameraControls(controls: c)))
+    }
+
+    func tapToFocus(x: Double, y: Double) {
+        send(.tapToFocus(TapToFocus(x: Float(x), y: Float(y))))
+    }
+
+    func takePhoto(destination: CaptureDestination, burst: Int, timerSeconds: Int) {
+        photoRequestId += 1
+        let id = photoRequestId
+        if timerSeconds > 0 { capture.message = "Foto en \(timerSeconds) s…" }
+        Task {
+            if timerSeconds > 0 { try? await Task.sleep(nanoseconds: UInt64(timerSeconds) * 1_000_000_000) }
+            send(.takePhoto(TakePhoto(requestId: id, destination: destination, burst: burst)))
+        }
+    }
+
+    func startPhoneRecording(_ c: RecordingConfig) { send(.startRecording(StartRecording(config: c))) }
+    func stopPhoneRecording() { send(.stopRecording) }
+
+    /// Downloads a file from the phone, resuming a partial download when there is one.
+    func requestFile(_ fileId: String, name: String, kind: String) {
+        send(.fileRequest(FileRequest(fileId: fileId, offset: receiver.resumeOffset(kind: kind, name: name))))
+    }
+
+    func startPcRecording(_ container: RecordContainer) {
+        guard let s = stream, pipeline.recorder == nil else { return }
+        let f = DateFormatter()
+        f.dateFormat = "yyyyMMdd_HHmmss"
+        let dir = settings.videosDir
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = FileReceiver.uniqueTarget(dir, "PV_MAC_\(f.string(from: Date())).\(container.ext)")
+        let spec = audio.active ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
+        pipeline.recorder = StreamRecorder(url: url, codec: s.codec, container: container,
+                                           rotation: (s.sensorOrientation + userRotation) % 360, audio: spec)
+        capture.pcRecording = PcRecording(url: url, startedAt: Date())
+        send(.requestKeyframe) // the file starts without waiting for the next GOP
+    }
+
+    func stopPcRecording(reason: String? = nil) {
+        guard let rec = pipeline.recorder else { return }
+        pipeline.recorder = nil
+        capture.pcRecording = nil
+        let saved = rec.close()
+        if !saved {
+            capture.message = rec.failure.map { "Error al grabar: \($0)" } ?? "No se grabó nada (no llegó ningún keyframe)"
+        } else {
+            capture.message = reason.map { "Grabación detenida (\($0)): \(rec.url.lastPathComponent)" } ?? "Grabación guardada: \(rec.url.path)"
+            capture.lastSaved = rec.url
+        }
+    }
+
+    func rotate() { userRotation = (userRotation + 90) % 360 }
+
+    // MARK: - Audio
+
+    func setListening(_ on: Bool) {
+        audio.listening = on
+        settings.listenAudio = on
+        restartAudio()
+    }
+
+    func setOutputDevice(_ d: AudioOutputDevice?) {
+        audio.device = d
+        restartAudio()
+    }
+
+    func setVolume(_ v: Float) {
+        audio.volume = v
+        pipeline.audioPlayer?.volume = v
+    }
+
+    private func startAudio(_ a: AudioStarted) {
+        audio.active = true
+        audio.sampleRate = a.sampleRate
+        audio.channels = a.channels
+        audio.config = a.config
+        audio.error = nil
+        restartAudio()
+    }
+
+    private func stopAudio(_ reason: String?) {
+        audio.active = false
+        audio.error = reason
+        pipeline.setAudioPlayer(nil)
+    }
+
+    private func restartAudio() {
+        pipeline.setAudioPlayer(nil)
+        guard audio.active, audio.listening else { return }
+        // Delay audio by the measured video/audio latency gap so lips match the image.
+        let sync = Int((stats.latencyMs ?? 100) - (stats.audioLatencyMs ?? 50))
+        do {
+            let p = try AudioPlayer(sampleRate: audio.sampleRate, channels: audio.channels, device: audio.device,
+                                    syncDelayMs: min(max(sync, 0), 200))
+            p.volume = audio.volume
+            pipeline.setAudioPlayer(p)
+        } catch {
+            audio.error = "No se pudo reproducir el audio: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// Thread-safe holder for the TLS fingerprint captured in the verify block.
+final class FingerprintBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: String?
+    func set(_ v: String) { lock.lock(); value = v; lock.unlock() }
+    func get() -> String? { lock.lock(); defer { lock.unlock() }; return value }
+}
+#endif
