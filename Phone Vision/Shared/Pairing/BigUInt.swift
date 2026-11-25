@@ -62,7 +62,7 @@ struct BigUInt: Equatable, Comparable, CustomStringConvertible {
         return (limbs[l] >> UInt64(i % 64)) & 1 == 1
     }
 
-    /// Minimal big-endian unsigned bytes (BouncyCastle `BigIntegers.asUnsignedByteArray`).
+    /// Minimal big-endian unsigned bytes.
     var unsignedBytes: Data {
         if limbs.isEmpty { return Data([0]) }
         var d = Data()
@@ -177,7 +177,7 @@ struct BigUInt: Equatable, Comparable, CustomStringConvertible {
         return r
     }
 
-    /// Uniform random value in [min, max] (rejection sampling, like BouncyCastle's createRandomInRange).
+    /// Uniform random value in [min, max] (rejection sampling).
     static func random(in range: ClosedRange<BigUInt>) -> BigUInt {
         let span = range.upperBound - range.lowerBound
         let bits = span.bitWidth

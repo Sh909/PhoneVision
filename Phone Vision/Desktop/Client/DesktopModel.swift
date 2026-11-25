@@ -4,8 +4,8 @@ import AppKit
 import Combine
 import Network
 
-/// App-wide state of the Mac app: discovery (USB iPhones, adb devices, Bonjour) and
-/// automatic connection (prefers USB; switches USB ↔ Wi-Fi for the same phone).
+/// App-wide state of the Mac app: discovery (iPhones by cable and over Bonjour) and automatic
+/// connection (prefers the cable; switches cable ↔ Wi-Fi for the same iPhone).
 @MainActor
 final class DesktopModel: ObservableObject {
     static let shared = DesktopModel()
@@ -17,9 +17,7 @@ final class DesktopModel: ObservableObject {
     let vcam = VirtualCameraController()
 
     @Published private(set) var iphones: [UsbIPhone] = []
-    @Published private(set) var androids: [AdbDevice] = []
     @Published private(set) var trusted: [TrustedPhone] = []
-    @Published private(set) var adbAvailable = false
     @Published var autoConnect: Bool { didSet { settings.autoConnect = autoConnect; autoPaused = false } }
     @Published var manualHost: String
     /// Set when the user disconnects, so auto-connect does not immediately reconnect.
@@ -47,7 +45,6 @@ final class DesktopModel: ObservableObject {
         guard pollTimer == nil else { return }
         wifi.start()
         vcam.start()
-        adbAvailable = Adb.adbPath() != nil
         let env = ProcessInfo.processInfo.environment
         if let host = env["PHONEVISION_CONNECT"] { manualHost = host; connectManual() }
         if let hp = env["PHONEVISION_CONNECT_TCP"], let colon = hp.lastIndex(of: ":"), let port = UInt16(hp[hp.index(after: colon)...]) {
@@ -61,11 +58,8 @@ final class DesktopModel: ObservableObject {
 
     private func poll() {
         Task {
-            async let i = UsbMux.list()
-            async let a = Adb.devices()
-            let (ii, aa) = await (i, a)
+            let ii = await UsbMux.list()
             if ii != iphones { iphones = ii }
-            if aa != androids { androids = aa }
             trusted = trust.phones
             autoConnectIfNeeded()
         }
@@ -73,8 +67,7 @@ final class DesktopModel: ObservableObject {
 
     // MARK: Labels
 
-    func label(_ d: UsbIPhone) -> String { settings.usbNames[d.udid] ?? "iPhone / iPad" }
-    func label(_ d: AdbDevice) -> String { d.model }
+    func label(_ d: UsbIPhone) -> String { settings.usbNames[d.udid] ?? "iPhone" }
 
     func isTrusted(_ p: WifiPhone) -> Bool { trust.findShort(p.shortId) != nil }
 
@@ -109,18 +102,11 @@ final class DesktopModel: ObservableObject {
         trusted = trust.phones
     }
 
-    func launchAndroidApp(_ d: AdbDevice) {
-        Task {
-            do { try await Adb.launchApp(serial: d.serial) } catch { client.notice = error.localizedDescription }
-        }
-    }
-
     // MARK: Auto-connect
 
     private func autoConnectIfNeeded() {
         guard autoConnect else { return }
-        let readyAndroids = androids.filter(\.ready)
-        let allUsb: [(ConnectTarget, String)] = iphones.map { (.iphoneUsb($0), label($0)) } + readyAndroids.map { (.androidUsb($0), label($0)) }
+        let allUsb: [(ConnectTarget, String)] = iphones.map { (.iphoneUsb($0), label($0)) }
         silentUsb.formIntersection(allUsb.map(\.0.key))
         let usbTargets = allUsb.filter { !silentUsb.contains($0.0.key) }
 

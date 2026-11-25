@@ -14,7 +14,7 @@ struct WifiPhone: Hashable, Identifiable {
     var id: String { serviceName }
 }
 
-/// Bonjour browser for phones (Android and iPhone advertise the same service and TXT keys).
+/// Bonjour browser for iPhones running PhoneVision.
 @MainActor
 final class WifiDiscovery: ObservableObject {
     @Published private(set) var phones: [WifiPhone] = []

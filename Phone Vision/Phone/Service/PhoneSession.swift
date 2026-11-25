@@ -2,7 +2,7 @@
 import Foundation
 import AVFoundation
 
-/// One connected desktop (port of Android `PhoneSession`). Owns the camera while connected.
+/// One connected Mac. Owns the camera while connected.
 /// Camera work runs on a private serial queue so neither the socket nor the UI blocks.
 final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
     let connection: FramedConnection
@@ -74,7 +74,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
                 startCamera(previewConfig(s.config))
             }
         case .stopStream:
-            queue.async { [self] in stopCamera(reason: "Detenido por la PC") }
+            queue.async { [self] in stopCamera(reason: "Detenido por la Mac") }
         case .requestKeyframe:
             camera.requestKeyframe()
         case .setCameraControls(let c):
@@ -142,7 +142,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
     }
 
     func cameraRotationChanged(_ started: StreamStarted) {
-        // Desktops (Mac and PC) take a new StreamStarted with the same size as a rotation update.
+        // The Mac takes a new StreamStarted with the same size as a rotation update.
         connection.sendControl(.streamStarted(started))
         onStream?(started)
     }
@@ -273,7 +273,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         let (fps, bps) = camera.encoderStats
         let dropped = connection.videoQueue.dropped
         let battery = BatteryMonitor.shared.snapshot
-        let thermalStatus = DeviceThermal.androidStatus()
+        let thermalStatus = DeviceThermal.protocolStatus()
         connection.sendControl(.deviceStatus(DeviceStatus(
             batteryPercent: battery.percent, charging: battery.charging, batteryTempDeciC: Int(Int32.min),
             thermalStatus: thermalStatus, encoderFps: Float(fps), sentBitrateBps: bps, droppedFrames: dropped)))

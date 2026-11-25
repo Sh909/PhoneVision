@@ -94,7 +94,7 @@ final class PairingProtocol {
     func verifyPeerBind(_ peer: PairBind) throws {
         let peerRole: Role = role == .phone ? .desktop : .phone
         guard constantTimeEqual(peer.mac, try mac(for: peerRole)) else {
-            throw PairingError("El canal no es seguro: el certificado del teléfono no coincide (posible intermediario)")
+            throw PairingError("El canal no es seguro: el certificado del iPhone no coincide (posible intermediario)")
         }
     }
 
@@ -124,7 +124,7 @@ protocol MessageIO: AnyObject {
     func receive() async throws -> ControlMessage
 }
 
-/// Message choreography of the pairing, identical to Kotlin `PairingFlow`.
+/// Message choreography of the PIN pairing (iPhone ↔ Mac).
 enum PairingFlow {
     /// Desktop side. `pinProvider` is asked once the phone shows its PIN; nil cancels.
     static func desktop(io: MessageIO, desktopName: String, phoneFingerprintSeen: String,

@@ -30,7 +30,7 @@ struct PhoneState: Equatable {
 }
 
 /// Listens for desktops (USB through usbmuxd on loopback, Wi-Fi with TLS + pairing) and runs
-/// one session at a time. Counterpart of Android `StreamingService`.
+/// one session at a time.
 @MainActor
 final class PhoneServer: ObservableObject {
     @Published private(set) var state = PhoneState()
@@ -173,7 +173,7 @@ final class PhoneServer: ObservableObject {
             do {
                 try await conn.open()
                 let (hello, decision) = try await Handshake.asServer(conn, deviceName: name, deviceId: fingerprint) { h in
-                    if let busyWith { return .reject(.busy, "El teléfono ya está conectado a \(busyWith)") }
+                    if let busyWith { return .reject(.busy, "El iPhone ya está conectado a \(busyWith)") }
                     if !wifi { return .accept }
                     if trusted.isTrusted(desktopId: h.deviceId, token: h.authToken) { return .accept }
                     if h.deviceId.isEmpty { return .reject(.badRequest, "Falta el identificador del equipo") }
@@ -192,11 +192,11 @@ final class PhoneServer: ObservableObject {
 
     private func startSession(_ conn: FramedConnection, hello: Hello, wifi: Bool) {
         if session != nil {
-            conn.sendControl(.helloAck(HelloAck(accepted: false, errorCode: .busy, errorMessage: "El teléfono ya está ocupado")))
+            conn.sendControl(.helloAck(HelloAck(accepted: false, errorCode: .busy, errorMessage: "El iPhone ya está ocupado")))
             conn.close()
             return
         }
-        let s = PhoneSession(connection: conn, peerName: hello.deviceName.isEmpty ? "PC" : hello.deviceName,
+        let s = PhoneSession(connection: conn, peerName: hello.deviceName.isEmpty ? "Mac" : hello.deviceName,
                              transport: wifi ? "Wi-Fi" : "USB", camera: camera)
         let thermalFlag = ThermalFlag(thermalProtection)
         thermalCancellable = $thermalProtection.sink { thermalFlag.set($0) }
@@ -247,7 +247,7 @@ final class PhoneServer: ObservableObject {
                 conn.close()
                 return false
             }
-            let name = start.desktopName.isEmpty ? "PC" : start.desktopName
+            let name = start.desktopName.isEmpty ? "Mac" : start.desktopName
             let pin = PairingSecrets.newPin()
             await MainActor.run {
                 pendingPairing = conn
@@ -278,7 +278,7 @@ final class PhoneServer: ObservableObject {
 
     func rejectPairing() {
         guard let c = pendingPairing else { return }
-        c.sendControl(.pairResult(PairResult(success: false, message: "El usuario rechazó la conexión en el teléfono")))
+        c.sendControl(.pairResult(PairResult(success: false, message: "El usuario rechazó la conexión en el iPhone")))
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { c.close() }
         state.pairing = nil
     }

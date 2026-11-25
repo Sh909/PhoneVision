@@ -119,7 +119,7 @@ struct PinSheet: View {
         VStack(spacing: 14) {
             Image(systemName: "lock.shield").font(.system(size: 36)).foregroundStyle(.tint)
             Text("Emparejar con \(phone)").font(.headline)
-            Text("Escribe el PIN de 6 dígitos que muestra el teléfono.")
+            Text("Escribe el PIN de 6 dígitos que muestra el iPhone.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             TextField("000000", text: $pin)
                 .font(.system(size: 28, weight: .semibold, design: .monospaced))
@@ -144,27 +144,17 @@ struct DeviceSidebar: View {
 
     var body: some View {
         List {
-            Section("Por cable USB") {
-                if model.iphones.isEmpty && model.androids.isEmpty {
-                    Text("Conecta el teléfono con un cable").foregroundStyle(.secondary).font(.callout)
+            Section("Por cable") {
+                if model.iphones.isEmpty {
+                    Text("Conecta el iPhone con un cable").foregroundStyle(.secondary).font(.callout)
                 }
                 ForEach(model.iphones) { d in
                     let t = ConnectTarget.iphoneUsb(d)
-                    DeviceRow(symbol: "iphone", title: model.label(d), subtitle: "iPhone · USB",
+                    DeviceRow(symbol: "iphone", title: model.label(d), subtitle: "Cable USB",
                               current: model.isCurrent(t)) { model.connect(t, label: model.label(d)) }
                 }
-                ForEach(model.androids) { d in
-                    let t = ConnectTarget.androidUsb(d)
-                    DeviceRow(symbol: "smartphone", title: model.label(d),
-                              subtitle: d.ready ? "Android · USB" : "Android · \(d.state) (acepta la depuración USB)",
-                              current: model.isCurrent(t), enabled: d.ready) { model.connect(t, label: model.label(d)) }
-                        .contextMenu { Button("Abrir app en el teléfono") { model.launchAndroidApp(d) } }
-                }
-                if !model.adbAvailable {
-                    Text("Para Android instala las platform-tools (adb).").font(.caption).foregroundStyle(.secondary)
-                }
             }
-            Section("Teléfonos en la red") {
+            Section("iPhone en la red") {
                 if model.wifi.phones.isEmpty {
                     Text("Buscando…").foregroundStyle(.secondary).font(.callout)
                 }
@@ -177,7 +167,7 @@ struct DeviceSidebar: View {
             }
             Section("Conexión manual") {
                 HStack {
-                    TextField("IP del teléfono", text: $model.manualHost)
+                    TextField("IP del iPhone", text: $model.manualHost)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { model.connectManual() }
                     Button("Conectar") { model.connectManual() }
@@ -188,7 +178,7 @@ struct DeviceSidebar: View {
                     ForEach(model.trusted) { p in
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(p.name.isEmpty ? "Teléfono" : p.name)
+                                Text(p.name.isEmpty ? "iPhone" : p.name)
                                 Text(Fingerprint.display(p.fingerprint)).font(.caption.monospaced()).foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -280,8 +270,8 @@ struct PreviewArea: View {
             switch client.phase {
             case .disconnected:
                 Image(systemName: "iphone.gen3.radiowaves.left.and.right").font(.system(size: 52)).foregroundStyle(.secondary)
-                Text("Conecta tu teléfono").font(.title2)
-                Text("Por cable USB (iPhone o Android) o elige uno en «Teléfonos en la red».")
+                Text("Conecta tu iPhone").font(.title2)
+                Text("Por cable o elige uno en «iPhone en la red». Abre PhoneVision en el iPhone.")
                     .foregroundStyle(.secondary)
             case .connecting, .reconnecting, .connected, .pairing, .streaming:
                 ProgressView().controlSize(.large)
@@ -296,7 +286,7 @@ struct PreviewArea: View {
     }
 
     private var phaseText: String {
-        let who = client.phoneName ?? client.targetLabel ?? "el teléfono"
+        let who = client.phoneName ?? client.targetLabel ?? "el iPhone"
         switch client.phase {
         case .connecting: return "Conectando con \(who)…"
         case .reconnecting: return "Reconectando con \(who)…"
@@ -328,7 +318,7 @@ struct StatsOverlay: View {
                 Text("\(st.width)×\(st.height) · \(st.codec == .h264 ? "H.264" : "H.265") · \(client.transport?.rawValue ?? "")")
             }
             Text(String(format: "%.0f fps recibidos · %.0f mostrados · %.1f Mbps", s.receivedFps, s.displayedFps, Double(s.bitrateBps) / 1e6))
-            Text("Latencia \(ms(s.latencyMs)) (teléfono \(ms(s.phoneLatencyMs)), red \(ms(s.networkLatencyMs))) · RTT \(ms(s.rttMs))")
+            Text("Latencia \(ms(s.latencyMs)) (iPhone \(ms(s.phoneLatencyMs)), red \(ms(s.networkLatencyMs))) · RTT \(ms(s.rttMs))")
             if s.droppedPackets > 0 { Text("Descartados: \(s.droppedPackets)") }
             if let p = s.phone {
                 Text("Batería \(p.batteryPercent >= 0 ? "\(p.batteryPercent) %" : "?")\(p.charging ? " ⚡︎" : "") · \(thermal(p.thermalStatus))")

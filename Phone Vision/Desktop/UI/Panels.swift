@@ -69,7 +69,7 @@ struct StreamPanel: View {
                     Text("Bitrate: \(String(format: "%.1f", Double(draft.bitrateBps) / 1e6)) Mbps")
                     Slider(value: Binding(get: { Double(draft.bitrateBps) / 1e6 }, set: { draft.bitrateBps = Int($0 * 1e6) }), in: 1...50, step: 0.5)
                 }
-                Toggle("Audio del micrófono del teléfono", isOn: $draft.audio)
+                Toggle("Audio del micrófono del iPhone", isOn: $draft.audio)
                 HStack {
                     Spacer()
                     Button("Aplicar") { client.updateConfig(draft) }.keyboardShortcut(.return, modifiers: .command)
@@ -79,7 +79,7 @@ struct StreamPanel: View {
             if let s = client.stream {
                 Card(title: "En uso") {
                     Text("\(s.width)×\(s.height) @ \(s.fps) fps · \(s.codec == .h264 ? "H.264" : "H.265") · \(s.bitrateBps / 1_000_000) Mbps")
-                    Text("El teléfono elige el tamaño compatible más cercano.").font(.caption).foregroundStyle(.secondary)
+                    Text("El iPhone elige el tamaño compatible más cercano.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Card(title: "Carpetas") {
@@ -150,7 +150,7 @@ struct CameraPanel: View {
         if let caps = client.camera.capabilities, client.stream != nil {
             content(caps)
         } else {
-            Text("Los controles aparecen mientras el teléfono transmite.").foregroundStyle(.secondary).padding(.top, 20)
+            Text("Los controles aparecen mientras el iPhone transmite.").foregroundStyle(.secondary).padding(.top, 20)
         }
     }
 
@@ -334,7 +334,7 @@ struct CapturePanel: View {
             Card(title: "Foto (resolución completa)") {
                 Picker("Guardar en", selection: $destination) {
                     Text("Mac").tag(CaptureDestination.desktop)
-                    Text("Teléfono").tag(CaptureDestination.phone)
+                    Text("iPhone").tag(CaptureDestination.phone)
                     Text("Ambos").tag(CaptureDestination.both)
                 }.pickerStyle(.segmented)
                 Picker("Temporizador", selection: $timer) {
@@ -362,11 +362,11 @@ struct CapturePanel: View {
                     Button("Grabar") { client.startPcRecording(container) }.disabled(client.stream == nil)
                 }
             }
-            Card(title: "Grabar en el teléfono (máxima calidad)") {
+            Card(title: "Grabar en el iPhone (máxima calidad)") {
                 if let r = cap.phoneRecording, r.active {
                     Text("● \(r.width)×\(r.height) @ \(r.fps) · \(r.elapsedMs / 1000) s · \(ByteCountFormatter.string(fromByteCount: r.sizeBytes, countStyle: .file))")
                         .foregroundStyle(.red).monospacedDigit()
-                    Text("Libre en el teléfono: \(ByteCountFormatter.string(fromByteCount: r.freeBytes, countStyle: .file))")
+                    Text("Libre en el iPhone: \(ByteCountFormatter.string(fromByteCount: r.freeBytes, countStyle: .file))")
                         .font(.caption).foregroundStyle(.secondary)
                     Button("Detener") { client.stopPhoneRecording() }.buttonStyle(.borderedProminent).tint(.red)
                 } else {
@@ -375,7 +375,7 @@ struct CapturePanel: View {
                     }.pickerStyle(.segmented)
                     Picker("Fotogramas", selection: $rec.fps) { Text("30").tag(30); Text("60").tag(60) }.pickerStyle(.segmented)
                     Picker("Códec", selection: $rec.codec) { Text("H.264").tag(VideoCodec.h264); Text("H.265").tag(VideoCodec.h265) }.pickerStyle(.segmented)
-                    Button("Grabar en el teléfono") {
+                    Button("Grabar en el iPhone") {
                         var c = rec
                         c.bitrateBps = c.height >= 2160 ? 40_000_000 : 16_000_000
                         client.startPhoneRecording(c)
@@ -426,11 +426,11 @@ struct AudioPanel: View {
     var body: some View {
         let a = client.audio
         VStack(alignment: .leading, spacing: 0) {
-            Card(title: "Micrófono del teléfono") {
+            Card(title: "Micrófono del iPhone") {
                 if a.active {
                     Text("Activo · AAC \(a.sampleRate / 1000) kHz · \(a.channels == 1 ? "mono" : "estéreo")")
                 } else {
-                    Text("Inactivo. Actívalo en Transmisión → «Audio del micrófono del teléfono».").foregroundStyle(.secondary)
+                    Text("Inactivo. Actívalo en Transmisión → «Audio del micrófono del iPhone».").foregroundStyle(.secondary)
                 }
                 if let e = a.error { Text(e).foregroundStyle(.orange).font(.callout) }
                 Toggle("Escuchar en la Mac", isOn: Binding(get: { a.listening }, set: { client.setListening($0) }))

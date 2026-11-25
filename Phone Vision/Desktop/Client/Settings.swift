@@ -99,7 +99,7 @@ struct StreamPreset: Codable, Hashable, Identifiable {
     ]
 }
 
-/// Persistent desktop settings (UserDefaults; protocol values stored as protobuf base64 like the PC app).
+/// Persistent desktop settings (UserDefaults; protocol values stored as protobuf base64).
 final class DesktopSettings {
     private let d = UserDefaults.standard
 

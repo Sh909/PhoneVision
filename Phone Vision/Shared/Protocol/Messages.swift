@@ -1,13 +1,13 @@
 import Foundation
 
-// Control messages of PhoneVision protocol v1. Field numbers MUST match
-// protocol/phonevision.proto and the Kotlin implementation (shared/src/protocol/Messages.kt).
+// Control messages of PhoneVision protocol v1 (iPhone ↔ Mac), protobuf-encoded.
+// Never renumber or reuse a field: add new ones with fresh numbers.
 //
-// Encoding rules (to stay byte-compatible with kotlinx.serialization, `encodeDefaults = false`):
-//  * "required" = field without a Kotlin default: always written (Kotlin fails if it is missing).
-//  * "always"   = Kotlin `@EncodeDefault`: always written.
-//  * otherwise the field is written only when it differs from the Kotlin default.
-// Decoding starts from the Kotlin defaults, so omitted fields take the same values as in Kotlin.
+// Encoding rules:
+//  * "required" = always written.
+//  * "always"   = always written even when it has its default value.
+//  * otherwise the field is written only when it differs from its default.
+// Decoding starts from the defaults, so omitted fields take the default values.
 
 // MARK: - Enums
 
@@ -181,7 +181,7 @@ struct StartStream: ProtoMessage, Equatable {
     }
 }
 
-/// Messages without fields (Kotlin `data object`s).
+/// Messages without fields.
 struct StopStream: ProtoMessage, Equatable {
     init() {}
     func encode(to w: inout ProtoWriter) {}
@@ -317,7 +317,7 @@ struct DeviceStatus: ProtoMessage, Equatable {
     var charging: Bool = false
     /// Tenths of °C, Int32.min when unknown.
     var batteryTempDeciC: Int = Int(Int32.min)   // always
-    /// Android PowerManager thermal status (0 none … 6 shutdown), -1 unknown.
+    /// Thermal status: 0 none, 1 light, 2 moderate, 3 severe, 4 critical, -1 unknown.
     var thermalStatus: Int = -1                  // always
     var encoderFps: Float = 0
     var sentBitrateBps: Int64 = 0
@@ -427,7 +427,7 @@ struct PairStep: ProtoMessage, Equatable {
 struct PairBind: ProtoMessage, Equatable {
     var mac = Data()
     init(mac: Data = Data()) { self.mac = mac }
-    func encode(to w: inout ProtoWriter) { w.bytes(1, mac) } // kotlinx always writes ByteArray fields
+    func encode(to w: inout ProtoWriter) { w.bytes(1, mac) }
     init(proto data: Data) throws {
         try ProtoReader.forEach(data) { f in if f.number == 1 { mac = f.data } }
     }
@@ -711,7 +711,7 @@ struct TapToFocus: ProtoMessage, Equatable {
     }
 }
 
-/// Android CaptureResult.CONTROL_AF_STATE values.
+/// Autofocus states reported in CameraState.
 enum AfState {
     static let inactive = 0, passiveScan = 1, passiveFocused = 2, activeScan = 3
     static let focusedLocked = 4, notFocusedLocked = 5, passiveUnfocused = 6
@@ -968,7 +968,7 @@ struct FileChunk: ProtoMessage, Equatable {
     func encode(to w: inout ProtoWriter) {
         w.string(1, fileId)
         w.int64(2, offset)
-        w.bytes(3, data) // kotlinx always writes ByteArray fields (default compared by reference)
+        w.bytes(3, data)
         w.int64(4, totalSize, default: 0)
         w.bool(5, last, default: false)
         w.string(6, name, default: "")
@@ -1009,7 +1009,7 @@ struct AudioStarted: ProtoMessage, Equatable {
         w.int(1, sampleRate)
         w.int(2, channels)
         w.int(3, bitrateBps, default: 0)
-        w.bytes(4, config) // kotlinx always writes ByteArray fields (default compared by reference)
+        w.bytes(4, config)
     }
 
     init(proto data: Data) throws {

@@ -4,7 +4,7 @@ import Security
 
 /// The phone's long-term identity for Wi-Fi: an EC P-256 key in the Keychain (this device only)
 /// with a self-signed certificate. Its SHA-256 fingerprint is the phone id (`HelloAck.device_id`)
-/// that desktops pin, like the AndroidKeyStore identity of the Android app.
+/// that the Mac pins.
 final class PhoneIdentity {
     static let shared = PhoneIdentity()
 

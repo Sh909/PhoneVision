@@ -3,7 +3,7 @@ import AVFoundation
 import CoreMedia
 
 /// Microphone PCM → AAC-LC 48 kHz mono 128 kbps, one raw frame (1024 samples, no ADTS) per
-/// packet, like the Android `AudioStreamer`. `captureTimeUs` is the capture instant of the
+/// packet. `captureTimeUs` is the capture instant of the
 /// frame's first sample on the host clock (same base as the video).
 final class AudioEncoder: @unchecked Sendable {
     static let sampleRate = 48_000

@@ -111,7 +111,7 @@ struct PhoneRootView: View {
         var ways: [String] = []
         if server.state.usbListening { ways.append("cable USB") }
         if server.state.wifiListening { ways.append("Wi-Fi") }
-        return ways.isEmpty ? "Sin conexiones activas" : "Abre PhoneVision en la computadora (\(ways.joined(separator: " o ")))"
+        return ways.isEmpty ? "Sin conexiones activas" : "Abre PhoneVision en la Mac (\(ways.joined(separator: " o ")))"
     }
 
     private var statusSymbol: String {
@@ -130,7 +130,7 @@ struct PhoneRootView: View {
                     .font(.system(size: 46, weight: .semibold, design: .monospaced))
                     .kerning(2)
                     .accessibilityLabel("PIN \(p.pin.map(String.init).joined(separator: " "))")
-                Text("Escribe este PIN en la computadora").font(.subheadline).foregroundStyle(.secondary)
+                Text("Escribe este PIN en la Mac").font(.subheadline).foregroundStyle(.secondary)
                 Button("Rechazar", role: .destructive) { server.rejectPairing() }.buttonStyle(.bordered)
             }
             .frame(maxWidth: .infinity)
@@ -216,7 +216,7 @@ struct PhoneRootView: View {
                     Button("Olvidar", role: .destructive) { server.forget(d) }.buttonStyle(.borderless)
                 }
             }
-        } header: { Text("Computadoras emparejadas") }
+        } header: { Text("Mac emparejadas") }
     }
 
     private var identitySection: some View {
@@ -225,12 +225,12 @@ struct PhoneRootView: View {
                 .font(.system(.body, design: .monospaced))
             Button("Restablecer identidad", role: .destructive) { server.resetIdentity() }
         } header: { Text("Identidad") } footer: {
-            Text("Restablecerla obliga a emparejar de nuevo todas las computadoras.")
+            Text("Restablecerla obliga a emparejar de nuevo todas las Mac.")
         }
     }
 }
 
-/// Coloured rounded tile with an SF Symbol (iOS Settings style, like the Android app).
+/// Coloured rounded tile with an SF Symbol (iOS Settings style).
 struct IconTile: View {
     let symbol: String
     let color: Color

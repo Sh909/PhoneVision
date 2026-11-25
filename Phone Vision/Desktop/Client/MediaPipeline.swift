@@ -22,7 +22,7 @@ struct ClientStats: Equatable {
 }
 
 /// Everything on the media hot path, off the main thread: receive stats, clock sync, the
-/// GOP-aware decode queue, VideoToolbox decoding, display, PC recording and audio playback.
+/// GOP-aware decode queue, VideoToolbox decoding, display, Mac recording and audio playback.
 final class MediaPipeline: @unchecked Sendable {
     private let lock = NSLock()
     private let clock = ClockSync()

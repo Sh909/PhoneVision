@@ -24,8 +24,8 @@ final class BatteryMonitor: @unchecked Sendable {
 }
 
 enum DeviceThermal {
-    /// ProcessInfo thermal state on the Android PowerManager scale the desktop understands.
-    static func androidStatus() -> Int {
+    /// ProcessInfo thermal state on the protocol scale (0 none … 4 critical, -1 unknown).
+    static func protocolStatus() -> Int {
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: return 0
         case .fair: return 1

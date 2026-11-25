@@ -1,19 +1,21 @@
 # Estado y cómo retomarlo
 
+**Alcance (25/11): solo ecosistema Apple, iPhone ↔ Mac.** Se quitaron el soporte de Android
+(adb), las referencias al PC y las pruebas contra Kotlin; la app de iOS es solo para iPhone.
+
 Última actualización: **25 de noviembre de 2026**. Contexto general: [`README.md`](README.md).
 
 ## Resumen
 
 | Parte | Estado |
 |---|---|
-| Protocolo v1 (los 49 casos de mensajes, PIN J-PAKE) | ✅ Idéntico a Kotlin: `Tests/Interop/run.sh` → `ALL PASSED` |
-| iPhone → PC/Mac por Wi-Fi (TLS, PIN, token) | ✅ Probado con el simulador |
+| Protocolo v1 (los 49 casos de mensajes, PIN J-PAKE) | ✅ `Tests/Protocol/run.sh` → `ALL PASSED` |
+| iPhone → Mac por Wi-Fi (TLS, PIN, token) | ✅ Simulador e iPhone 15 real |
 | iPhone → Mac por cable (usbmuxd) | ✅ iPhone 15 real: 30 fps, 16–50 ms, rotación correcta |
 | Mac: vista previa, controles, fotos, grabación MP4/MOV, audio, transferencias | ✅ Probado con el patrón del simulador |
 | Webcam virtual «PhoneVision Camera» | ✅ Instalada y aprobada. 1080p a 30 fps con los colores exactos y «Sin señal». 720p sin confirmar |
 | Rotación en vivo (girar el iPhone) | ✅ Programada. Con el iPhone vertical manda 90°. Falta verla con imagen real |
 | **Cámara real del iPhone 15** | ✅ Resuelto el 25/11: 1080p30 por Wi-Fi con ~50 ms (ver abajo) |
-| Android ↔ Mac por adb | ⏳ Programado, sin probar |
 
 ## Resuelto: la cámara del iPhone 15 salía negra
 
@@ -59,7 +61,7 @@ Interruptores de diagnóstico del iPhone (variables de entorno): `PV_DIAG_NOENCO
 ```sh
 cd "/Users/angelf/Documents/Phone Vision"
 open "Phone Vision.xcodeproj"            # destino "My Mac" para la Mac, el iPhone para el teléfono
-Tests/Interop/run.sh                       # compatibilidad con Kotlin
+Tests/Protocol/run.sh                      # protocolo y emparejamiento
 # Mac con webcam virtual: compilar y copiar a /Applications (macOS solo usa extensiones desde ahí)
 ```
 

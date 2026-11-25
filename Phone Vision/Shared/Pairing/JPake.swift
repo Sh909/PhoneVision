@@ -7,10 +7,9 @@ struct PairingError: Error, LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// J-PAKE (RFC 8236) participant, wire-compatible with BouncyCastle's `JPAKEParticipant`
-/// using `JPAKEPrimeOrderGroups.NIST_3072` and SHA-256, as the Kotlin implementation does.
+/// J-PAKE (RFC 8236) participant over the NIST 3072-bit prime-order group with SHA-256.
 ///
-/// Encodings that must match BouncyCastle exactly:
+/// Encodings (both sides of the pairing must agree on them):
 /// - ZKP hash: SHA-256 over (len‖g)(len‖gV)(len‖gX)(len‖id), lengths as 4-byte big-endian,
 ///   numbers as minimal unsigned bytes; the digest is read as a *signed* BigInteger.
 /// - s = BigInteger(1, utf8(pin)) mod q.
@@ -128,7 +127,7 @@ final class JPakeParticipant {
         else { throw PairingError("Zero-knowledge proof validation failed") }
     }
 
-    /// The signed SHA-256 BouncyCastle computes, reduced mod q (gx has order q, so the
+    /// The digest read as a signed integer, reduced mod q (gx has order q, so the
     /// exponent only matters mod q).
     private static func hashModQ(_ g: BigUInt, _ gv: BigUInt, _ gx: BigUInt, _ id: String) -> BigUInt {
         var sha = SHA256()

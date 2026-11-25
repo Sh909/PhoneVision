@@ -32,7 +32,7 @@ func withTimeout<T>(_ seconds: Double, _ what: String, _ body: @escaping () asyn
     }
 }
 
-/// Bounded queue of video packets with GOP-aware dropping (port of Kotlin `VideoSendQueue`).
+/// Bounded queue of video packets with GOP-aware dropping.
 ///
 /// On overflow everything queued is discarded and delta frames are refused until the next
 /// keyframe; `onCongestion` lets the producer emit that keyframe right away. Packets are handed
@@ -179,7 +179,7 @@ final class FramedConnection: MessageIO, @unchecked Sendable {
                 if connection.state == .setup {
                     connection.start(queue: queue)
                 } else if connection.state == .ready, once.fire() {
-                    cont.resume() // tunnel already opened (usbmuxd / adb)
+                    cont.resume() // tunnel already opened (usbmuxd)
                 }
             }
         }
@@ -385,13 +385,13 @@ enum Transports {
     #endif
 }
 
-/// SHA-256 of the DER certificate, uppercase hex (Kotlin `Fingerprint.of`).
+/// SHA-256 of the DER certificate, uppercase hex.
 func certificateFingerprint(_ cert: SecCertificate) -> String {
     let der = SecCertificateCopyData(cert) as Data
     return Data(SHA256.hash(data: der)).map { String(format: "%02X", $0) }.joined()
 }
 
-/// Opening exchange (Kotlin `Handshake`), with a 5 s limit.
+/// Opening exchange (Hello / HelloAck), with a 5 s limit.
 enum Handshake {
     static let timeout: Double = 5
 
@@ -403,7 +403,7 @@ enum Handshake {
 
     /// Desktop side: sends Hello and returns the HelloAck (accepted, or pairing required).
     static func asClient(_ conn: FramedConnection, deviceName: String, deviceId: String, authToken: String) async throws -> HelloAck {
-        let ackMessage: ControlMessage = try await withTimeout(timeout, "El teléfono no respondió al saludo") {
+        let ackMessage: ControlMessage = try await withTimeout(timeout, "El iPhone no respondió al saludo") {
             try await conn.send(.hello(Hello(protocolVersion: WireProtocol.version, role: .desktop, deviceName: deviceName,
                                              appVersion: WireProtocol.appVersion, deviceId: deviceId, authToken: authToken)))
             return try await conn.readControl()
@@ -411,8 +411,8 @@ enum Handshake {
         guard case .helloAck(let ack) = ackMessage else { throw ProtoError("Se esperaba HelloAck") }
         if !ack.accepted && !ack.pairingRequired {
             let msg = ack.errorCode == .versionMismatch
-                ? "Versión de protocolo incompatible: esta app v\(WireProtocol.version), teléfono v\(ack.protocolVersion)"
-                : (ack.errorMessage.isEmpty ? "Conexión rechazada por el teléfono" : ack.errorMessage)
+                ? "Versión de protocolo incompatible: esta app v\(WireProtocol.version), iPhone v\(ack.protocolVersion)"
+                : (ack.errorMessage.isEmpty ? "Conexión rechazada por el iPhone" : ack.errorMessage)
             throw Rejected(code: ack.errorCode, message: msg)
         }
         return ack
@@ -427,7 +427,7 @@ enum Handshake {
     /// Phone side: reads Hello and answers according to `decide`.
     static func asServer(_ conn: FramedConnection, deviceName: String, deviceId: String,
                          decide: @escaping (Hello) -> Decision) async throws -> (Hello, Decision) {
-        let first: ControlMessage = try await withTimeout(timeout, "La computadora no envió el saludo") {
+        let first: ControlMessage = try await withTimeout(timeout, "La Mac no envió el saludo") {
             try await conn.readControl()
         }
         guard case .hello(let hello) = first else { throw ProtoError("Se esperaba Hello") }

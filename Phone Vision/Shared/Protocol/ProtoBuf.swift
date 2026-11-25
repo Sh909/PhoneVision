@@ -2,12 +2,8 @@ import Foundation
 
 /// Minimal Protocol Buffers (proto3) writer/reader, enough for `protocol/phonevision.proto`.
 ///
-/// The Kotlin peers use kotlinx.serialization-protobuf with `encodeDefaults = false`:
-/// - fields with no Kotlin default are always written (the Kotlin decoder *requires* them),
-/// - fields marked `@EncodeDefault` are always written,
-/// - every other field is written only when it differs from its Kotlin default.
-/// Repeated scalars are written unpacked (one tag per element), like kotlinx does; the reader
-/// accepts both packed and unpacked encodings.
+/// Repeated scalars are written unpacked (one tag per element); the reader accepts both packed
+/// and unpacked encodings.
 struct ProtoWriter {
     private(set) var data = Data()
 
@@ -63,7 +59,7 @@ struct ProtoWriter {
 
     mutating func message(_ n: Int, _ value: ProtoEncodable) { bytes(n, value.protoData()) }
 
-    // MARK: Optional fields (omitted when equal to the Kotlin default)
+    // MARK: Optional fields (omitted when equal to the default)
 
     mutating func int32(_ n: Int, _ value: Int32, default def: Int32) { if value != def { int32(n, value) } }
     mutating func int(_ n: Int, _ value: Int, default def: Int) { if value != def { int(n, value) } }

@@ -1,9 +1,9 @@
 import Foundation
 
-/// Wire-level constants shared with the Android/Windows/Linux implementations (docs/protocol.md).
+/// Wire-level constants of the PhoneVision protocol (iPhone ↔ Mac).
 enum WireProtocol {
     static let version = 1
-    /// Plain TCP on loopback, reached through `adb forward` (Android) or usbmuxd (iPhone).
+    /// Plain TCP on the iPhone loopback, reached from the Mac through usbmuxd (cable).
     static let usbPort: UInt16 = 47800
     /// TLS on every interface; requires pairing.
     static let wifiPort: UInt16 = 47801
@@ -246,7 +246,7 @@ final class LatencyStats {
     func reset() { values.removeAll() }
 }
 
-/// Fingerprints: SHA-256 of the DER certificate, uppercase hex (same as Kotlin `Fingerprint`).
+/// Fingerprints: SHA-256 of the DER certificate, uppercase hex.
 enum Fingerprint {
     static func short(_ fp: String) -> String { String(fp.prefix(12)) }
 

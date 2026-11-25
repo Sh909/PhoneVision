@@ -17,7 +17,7 @@ struct VirtualCameraCard: View {
                           systemImage: vcam.connected ? "checkmark.circle.fill" : "hourglass")
                         .font(.callout).foregroundStyle(vcam.connected ? .green : .secondary)
                 }
-                Text("Sin teléfono conectado muestra «Sin señal». Resolución 1080p o 720p (la elige la otra app).")
+                Text("Sin iPhone conectado muestra «Sin señal». Resolución 1080p o 720p (la elige la otra app).")
                     .font(.caption).foregroundStyle(.secondary)
             case .needsApproval:
                 Label("Aprueba la extensión en Ajustes del Sistema → General → Ítems de inicio y extensiones → Extensiones de cámara.",
@@ -32,7 +32,7 @@ struct VirtualCameraCard: View {
                 Text(e).foregroundStyle(.orange).font(.callout)
                 installButton
             case .unknown:
-                Text("Instala la cámara virtual para usar el teléfono como webcam en otras apps.").font(.callout)
+                Text("Instala la cámara virtual para usar el iPhone como webcam en otras apps.").font(.callout)
                 installButton
             }
             if !vcam.isInApplications && vcam.install != .installed {

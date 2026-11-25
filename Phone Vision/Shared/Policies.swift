@@ -1,6 +1,6 @@
 import Foundation
 
-/// AIMD on the encoder bitrate (port of Android `AdaptiveBitrate`): ×0.75 on send-queue
+/// AIMD on the encoder bitrate: ×0.75 on send-queue
 /// congestion (at most once per second, never below 1 Mbps), then ×1.10 every tick after 6 s
 /// without congestion until the requested bitrate is back.
 final class AdaptiveBitrate {
@@ -34,7 +34,7 @@ final class AdaptiveBitrate {
 }
 
 /// Steps the stream down when the phone gets hot and restores it after a minute of normal
-/// temperature (port of Android `ThermalPolicy`). Status uses the Android scale (0…6).
+/// temperature. Status scale: 0 none … 4 critical.
 final class ThermalPolicy {
     static let light = 1, moderate = 2, severe = 3, critical = 4
     private var lastChangeMs: Int64 = .min / 2
@@ -94,7 +94,7 @@ enum OverloadPolicy {
     }
 }
 
-/// Coordinate conversions for tap to focus (port of Kotlin `FrameGeometry.viewToFrame`).
+/// Coordinate conversions for tap to focus.
 enum FrameGeometry {
     /// Click in a view showing the frame rotated clockwise by `rotation`, aspect-fit and
     /// centred → normalised point of the encoded frame, or nil on the letterbox bars.

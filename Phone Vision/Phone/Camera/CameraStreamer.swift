@@ -27,10 +27,10 @@ struct CameraEntry {
     let descriptor: CameraDescriptor
 }
 
-/// Camera → hardware encoder pipeline (the iOS counterpart of Android `CameraStreamer`).
+/// Camera → hardware encoder pipeline.
 ///
 /// Frames arrive unrotated (sensor orientation); the rotation needed for an upright image is
-/// measured at stream start and sent in `StreamStarted.sensor_orientation`, like Android.
+/// followed live and sent in `StreamStarted.sensor_orientation`.
 /// Control methods are called from the session's serial queue; sample buffers arrive on
 /// private queues and only touch the pipeline under `pipelineLock`.
 final class CameraStreamer: NSObject, @unchecked Sendable {
@@ -443,7 +443,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Same policy as Android `StreamSelection.chooseSize`: exact size, else the largest of the
+    /// Exact size, else the largest of the
     /// same aspect that is not larger, else the largest not larger, else the smallest.
     static func chooseFormat(_ d: AVCaptureDevice, width: Int, height: Int, fps: Int) -> AVCaptureDevice.Format? {
         let rw = max(width, height), rh = min(width, height)
@@ -607,7 +607,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             c.torch = false
         }
 
-        // Stabilisation (EIS adds latency and crops; off by default as on Android).
+        // Stabilisation (EIS adds latency and crops; off by default).
         c.ois = false
         if let conn = videoOutput.connection(with: .video), conn.isVideoStabilizationSupported {
             let mode: AVCaptureVideoStabilizationMode = c.eis && d.activeFormat.isVideoStabilizationModeSupported(.standard) ? .standard : .off
