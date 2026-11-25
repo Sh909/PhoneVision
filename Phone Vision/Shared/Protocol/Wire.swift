@@ -215,6 +215,7 @@ final class ClockSync {
     }
 
     func remoteToLocal(_ remoteUs: Int64) -> Int64? { offsetUs.map { remoteUs - $0 } }
+    func localToRemote(_ localUs: Int64) -> Int64? { offsetUs.map { localUs + $0 } }
 
     func reset() {
         samples.removeAll()

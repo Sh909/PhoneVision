@@ -198,6 +198,20 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
   iPhone → Mac → iPhone (hueco máximo 39 ms), con cada escena correcta; FaceTime la muestra bien.
   Zoom no está instalado en esta Mac: sin probar en Zoom.
 
+## Micrófono de la Mac (25/11)
+
+- *Audio → Audio de las grabaciones*: **iPhone**, **Mac** (con selector de micrófono y medidor de
+  nivel) o **Ninguno** (`AudioSources`, `MacMicCapture`). Independiente de las escenas.
+- El micrófono de la Mac se codifica a AAC 48 kHz mono con el mismo `AudioEncoder` del iPhone y con
+  el tiempo en el reloj del sistema. Con la copia directa del iPhone se pasa al reloj del iPhone
+  (`ClockSync.localToRemote`); con la grabación recodificada queda en el de la Mac.
+- Con otra fuente elegida, el audio del iPhone no se graba ni se reproduce.
+- Se ocultan los dispositivos agregados privados de Core Audio («CADefaultDeviceAggregate…», los crea
+  nuestro propio motor de reproducción); el micrófono predeterminado del sistema va primero.
+- Probado: iPhone (copia directa) + micrófono de la Mac → audio 9,42 s / video 9,43 s desde 0;
+  cámara de la Mac + micrófono de la Mac → 9,51 / 9,54 s; «Ninguno» → sin pista de audio.
+  No probado: sincronía labial con una palmada; micrófonos USB.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.

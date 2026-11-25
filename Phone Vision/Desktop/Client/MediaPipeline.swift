@@ -50,6 +50,7 @@ final class MediaPipeline: @unchecked Sendable {
     private var decoderDescription: String?
     private var userRotationValue = 0
     private var macSource = false
+    private var audioSourceValue: AudioSourceKind = .phone
     private var pipSettings = PipSettings()
     private var canvasSettings = CanvasSettings()
     /// Latest frame of the second source (picture in picture), with its rotation and arrival time.
@@ -111,6 +112,28 @@ final class MediaPipeline: @unchecked Sendable {
     var canvas: CanvasSettings {
         get { lock.lock(); defer { lock.unlock() }; return canvasSettings }
         set { lock.lock(); canvasSettings = newValue; lock.unlock() }
+    }
+
+    /// Which audio is recorded (and played): the iPhone's, a Mac microphone's, or none.
+    var audioSource: AudioSourceKind {
+        get { lock.lock(); defer { lock.unlock() }; return audioSourceValue }
+        set { lock.lock(); audioSourceValue = newValue; lock.unlock() }
+    }
+
+    /// One AAC frame from the Mac microphone (this Mac's clock).
+    func macAudio(_ p: VideoPacket) {
+        lock.lock()
+        guard audioSourceValue == .mac, let rec = recorderRef else { lock.unlock(); return }
+        // A copied iPhone stream keeps the iPhone's clock: move the Mac audio onto it.
+        let remote = rec.reencode ? nil : clock.localToRemote(p.captureTimeUs)
+        lock.unlock()
+        if rec.reencode {
+            rec.writeAudio(p)
+        } else if let remote {
+            var q = p
+            q.captureTimeUs = remote
+            rec.writeAudio(q)
+        }
     }
 
     /// One frame from the Mac camera (capture time on this Mac's clock).
@@ -222,7 +245,10 @@ final class MediaPipeline: @unchecked Sendable {
         audioRate.record(now)
         if let local = clock.remoteToLocal(p.captureTimeUs) { audioLatency.record(Double(now - local) / 1000) }
         let player = audioPlayerRef
+        let fromPhone = audioSourceValue == .phone
         lock.unlock()
+        // Another audio source is chosen: the iPhone's is neither recorded nor played.
+        guard fromPhone else { return }
         if let rec = recorder {
             if rec.reencode {
                 // Same clock as the re-encoded video (this Mac's); dropped until the clock is synced.

@@ -60,6 +60,8 @@ Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón 
    - **Lienzo** (Video): tamaño fijo de salida (1920×1080, 1080×1920 o 1280×720) para que la
      grabación y la webcam virtual no cambien de tamaño entre escenas; encajar, rellenar o fondo
      desenfocado.
+   - **Audio**: el sonido de las grabaciones puede venir del iPhone, de un micrófono de la Mac o de
+     ninguno.
    - **Escenas** (barra bajo la imagen): cambia entre iPhone, Mac e imagen en imagen con un clic o
      ⌘1…⌘9, con corte o fundido; «+» guarda la composición actual como escena.
    - **Cámaras de la Mac**: también puedes usar la cámara de la Mac (integrada, USB o de

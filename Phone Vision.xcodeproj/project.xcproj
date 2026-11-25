@@ -72,6 +72,7 @@
         "INFOPLIST_KEY_NSCameraUsageDescription[sdk=macosx*]": "PhoneVision usa las cámaras de la Mac como fuente de video.",
         "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "PhoneVision usa la red local para encontrar y conectar el teléfono con la computadora.",
         "INFOPLIST_KEY_NSMicrophoneUsageDescription": "PhoneVision puede transmitir el micrófono junto con el video.",
+        "INFOPLIST_KEY_NSMicrophoneUsageDescription[sdk=macosx*]": "PhoneVision usa el micrófono de la Mac para el audio de las grabaciones.",
         "INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription": "PhoneVision guarda en Fotos las fotos y videos que pides desde la computadora.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",

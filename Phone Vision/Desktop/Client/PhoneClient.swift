@@ -107,6 +107,10 @@ final class PhoneClient: ObservableObject {
         }
     }
 
+    /// Audio for Mac recordings (set by `AudioSources`).
+    var audioSource: AudioSourceKind = .phone
+    var macMicRunning = false
+
     /// Fixed output canvas (recording and virtual webcam keep this size across scenes).
     @Published var canvas = CanvasSettings() {
         didSet {
@@ -655,8 +659,17 @@ final class PhoneClient: ObservableObject {
         let dir = settings.videosDir
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = FileReceiver.uniqueTarget(dir, "PV_MAC_\(f.string(from: Date())).\(container.ext)")
-        // The iPhone's audio has the iPhone's clock: only with the iPhone's picture.
-        let spec = audio.active && !mac ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
+        // Audio track from the chosen source (re-encoded recordings convert the iPhone's clock).
+        let spec: AudioTrackSpec?
+        switch audioSource {
+        case .phone:
+            spec = audio.active ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
+        case .mac:
+            spec = macMicRunning ? AudioTrackSpec(config: AudioSpecificConfig.make(sampleRate: AudioEncoder.sampleRate, channels: AudioEncoder.channels),
+                                                  sampleRate: AudioEncoder.sampleRate, channels: AudioEncoder.channels) : nil
+        case .none:
+            spec = nil
+        }
         // Background effect on, or the Mac camera: record what is shown (re-encoded H.264).
         let effect = pipeline.background?.isActive == true
         let reencode = effect || mac || composed

@@ -531,6 +531,7 @@ struct AudioPanel: View {
     var body: some View {
         let a = client.audio
         VStack(alignment: .leading, spacing: 0) {
+            AudioSourceCard(sources: DesktopModel.shared.audioSources)
             Card(title: "Micrófono del iPhone") {
                 if a.active {
                     Text("Activo · AAC \(a.sampleRate / 1000) kHz · \(a.channels == 1 ? "mono" : "estéreo")")

@@ -315,3 +315,55 @@ struct CanvasCard: View {
     }
 }
 #endif
+
+#if os(macOS)
+/// "Audio de las grabaciones": iPhone microphone, a Mac microphone, or none; with a level meter.
+struct AudioSourceCard: View {
+    @ObservedObject var sources: AudioSources
+
+    var body: some View {
+        Card(title: "Audio de las grabaciones") {
+            EqualSegments(options: AudioSourceKind.allCases, selection: $sources.source) { $0.rawValue }
+            switch sources.source {
+            case .phone:
+                Text("El micrófono del iPhone (actívalo en Video → «Audio del micrófono del iPhone»).")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            case .mac:
+                Picker("Micrófono", selection: Binding(get: { sources.selected?.id ?? "" }, set: { sources.micID = $0 })) {
+                    ForEach(sources.devices) { Text($0.name).tag($0.id) }
+                }
+                LevelMeter(sources: sources)
+                Text("Se graba con la imagen en las grabaciones de la Mac. En Zoom o FaceTime elige el micrófono en esa app.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            case .none:
+                Text("Las grabaciones de la Mac se guardan sin sonido.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let e = sources.error { Text(e).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+}
+
+/// Input level bar, refreshed 10 times a second (fixed height).
+private struct LevelMeter: View {
+    let sources: AudioSources
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+            let db = sources.running ? sources.level : -160
+            // -60 dB … 0 dB → 0 … 1
+            let v = CGFloat(min(max((db + 60) / 60, 0), 1))
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3).fill(Color.primary.opacity(0.1))
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(v > 0.9 ? Color.red : v > 0.7 ? Color.yellow : Color.green)
+                        .frame(width: g.size.width * v)
+                }
+            }
+        }
+        .frame(height: 8)
+        .accessibilityLabel("Nivel del micrófono")
+    }
+}
+#endif
