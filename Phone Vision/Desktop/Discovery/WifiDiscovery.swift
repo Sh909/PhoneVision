@@ -33,10 +33,10 @@ final class WifiDiscovery: ObservableObject {
                                  name: txt["name"] ?? name.replacingOccurrences(of: "PhoneVision ", with: ""),
                                  shortId: txt["id"] ?? "", version: txt["v"] ?? "", endpoint: r.endpoint)
             }.sorted { $0.name < $1.name }
-            Task { @MainActor in self?.phones = list }
+            Task { @MainActor [weak self] in self?.phones = list }
         }
         b.stateUpdateHandler = { [weak self] state in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 switch state {
                 case .failed(let e), .waiting(let e): self?.error = "Descubrimiento: \(e.localizedDescription)"
                 case .ready: self?.error = nil

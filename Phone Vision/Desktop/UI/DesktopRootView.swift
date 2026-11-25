@@ -36,7 +36,7 @@ struct DesktopCommands: Commands {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case stream = "Transmisión", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
+    case stream = "Video", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
     var id: String { rawValue }
 }
 
@@ -46,6 +46,8 @@ struct DesktopRootView: View {
     @State private var tab: InspectorTab = .camera
     @State private var showInspector = true
 
+
+    static let inspectorWidth: CGFloat = 340
 
     var body: some View {
         NavigationSplitView {
@@ -73,9 +75,13 @@ struct DesktopRootView: View {
                                 }
                             }
                             .padding(12)
+                            // Content never sets the column width (it would push the video and
+                            // move the slider under the mouse): it fills the fixed width instead.
+                            .frame(width: Self.inspectorWidth, alignment: .leading)
                         }
                     }
-                    .inspectorColumnWidth(min: 300, ideal: 330, max: 420)
+                    .frame(width: Self.inspectorWidth)
+                    .inspectorColumnWidth(Self.inspectorWidth)
                 }
         }
         .navigationTitle(client.phoneName.map { "PhoneVision — \($0)" } ?? "PhoneVision")

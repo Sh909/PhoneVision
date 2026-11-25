@@ -28,8 +28,8 @@ final class StreamRecorder: @unchecked Sendable {
     private let audioSpec: AudioTrackSpec?
     private let lock = NSLock()
     private var writer: AVAssetWriter?
-    private var videoInput: AVAssetWriterInput?
-    private var audioInput: AVAssetWriterInput?
+    private var videoReceiver: AVAssetWriterInput.SampleBufferReceiver?
+    private var audioReceiver: AVAssetWriterInput.SampleBufferReceiver?
     private var audioFormat: CMAudioFormatDescription?
     private var format: CMVideoFormatDescription?
     private var originUs: Int64?
@@ -65,7 +65,7 @@ final class StreamRecorder: @unchecked Sendable {
             do { try open(fd) } catch { failure = error.localizedDescription; return }
         }
         waitingForKeyframe = false
-        guard let writer, let videoInput, let format, writer.status == .writing else {
+        guard let writer, let videoReceiver, let format, writer.status == .writing else {
             failure = writer?.error?.localizedDescription ?? failure
             return
         }
@@ -75,44 +75,46 @@ final class StreamRecorder: @unchecked Sendable {
         }
         let t = packet.captureTimeUs - originUs!
         guard t >= lastVideoUs - originUs! || framesWritten == 0 else { return }
-        guard let sb = AnnexB.sampleBuffer(parsed.slices, format: format, pts: CMTime(value: t, timescale: 1_000_000), keyframe: key),
-              videoInput.isReadyForMoreMediaData else { return }
-        if videoInput.append(sb) {
-            framesWritten += 1
-            lastVideoUs = packet.captureTimeUs
-        } else {
-            failure = writer.error?.localizedDescription ?? "No se pudo escribir el video"
+        guard let sb = AnnexB.sampleBuffer(parsed.slices, format: format, pts: CMTime(value: t, timescale: 1_000_000), keyframe: key)
+        else { return }
+        do {
+            // Real time: never wait; if the writer is busy the frame is skipped.
+            if try videoReceiver.appendImmediately(CMReadySampleBuffer(unsafeBuffer: sb)) {
+                framesWritten += 1
+                lastVideoUs = packet.captureTimeUs
+            }
+        } catch {
+            failure = writer.error?.localizedDescription ?? error.localizedDescription
         }
     }
 
     func writeAudio(_ packet: VideoPacket) {
         lock.lock(); defer { lock.unlock() }
-        guard let origin = originUs, let audioInput, let audioFormat, packet.captureTimeUs >= origin,
-              audioInput.isReadyForMoreMediaData, !packet.data.isEmpty else { return }
+        guard let origin = originUs, let audioReceiver, let audioFormat, packet.captureTimeUs >= origin,
+              !packet.data.isEmpty else { return }
         let t = CMTime(value: packet.captureTimeUs - origin, timescale: 1_000_000)
-        if let sb = Self.aacSampleBuffer(packet.data, format: audioFormat, pts: t) { audioInput.append(sb) }
+        if let sb = Self.aacSampleBuffer(packet.data, format: audioFormat, pts: t) {
+            _ = try? audioReceiver.appendImmediately(CMReadySampleBuffer(unsafeBuffer: sb))
+        }
     }
 
     private func open(_ fd: CMVideoFormatDescription) throws {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let w = try AVAssetWriter(outputURL: url, fileType: container.fileType)
         let v = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: fd)
-        v.expectsMediaDataInRealTime = true
         v.transform = CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 180)
         guard w.canAdd(v) else { throw TransportError("El contenedor no admite este video") }
-        w.add(v)
+        let vr = w.inputReceiver(for: v)
         if let spec = audioSpec, let afd = Self.aacFormat(spec) {
             let a = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: afd)
-            a.expectsMediaDataInRealTime = true
             if w.canAdd(a) {
-                w.add(a)
-                audioInput = a
+                audioReceiver = w.inputReceiver(for: a)
                 audioFormat = afd
             }
         }
-        guard w.startWriting() else { throw TransportError(w.error?.localizedDescription ?? "No se pudo crear el archivo") }
+        do { try w.start() } catch { throw TransportError(w.error?.localizedDescription ?? "No se pudo crear el archivo") }
         writer = w
-        videoInput = v
+        videoReceiver = vr
         format = fd
     }
 
@@ -122,8 +124,8 @@ final class StreamRecorder: @unchecked Sendable {
         lock.lock()
         let w = writer
         let frames = framesWritten
-        videoInput?.markAsFinished()
-        audioInput?.markAsFinished()
+        videoReceiver?.finish()
+        audioReceiver?.finish()
         writer = nil
         lock.unlock()
         guard let w else { return false }

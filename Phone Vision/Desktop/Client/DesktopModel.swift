@@ -54,7 +54,7 @@ final class DesktopModel: ObservableObject {
         }
         poll()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.poll() }
+            Task { @MainActor [weak self] in self?.poll() }
         }
     }
 

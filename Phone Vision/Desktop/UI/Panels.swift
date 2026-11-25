@@ -534,7 +534,7 @@ struct AudioPanel: View {
                 if a.active {
                     Text("Activo · AAC \(a.sampleRate / 1000) kHz · \(a.channels == 1 ? "mono" : "estéreo")")
                 } else {
-                    Text("Inactivo. Actívalo en Transmisión → «Audio del micrófono del iPhone».").foregroundStyle(.secondary)
+                    Text("Inactivo. Actívalo en la pestaña Video → «Audio del micrófono del iPhone».").foregroundStyle(.secondary)
                 }
                 if let e = a.error { Text(e).foregroundStyle(.orange).font(.callout) }
                 Toggle("Escuchar en la Mac", isOn: Binding(get: { a.listening }, set: { client.setListening($0) }))

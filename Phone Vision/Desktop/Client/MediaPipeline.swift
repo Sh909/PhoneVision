@@ -42,6 +42,10 @@ final class MediaPipeline: @unchecked Sendable {
     private var recorderRef: StreamRecorder?
     private var audioPlayerRef: AudioPlayer?
     private var layerRef: AVSampleBufferDisplayLayer?
+    /// The layer's renderer, driven by a synchronizer on the host clock: frames carry "now" as
+    /// their time and the display-immediately flag, so they are shown as soon as they arrive.
+    private let synchronizer = AVSampleBufferRenderSynchronizer()
+    private var receiver: AVSampleBufferVideoRenderer.Receiver?
     private var latestFrame: CVPixelBuffer?
     private var decoderDescription: String?
     private var userRotationValue = 0
@@ -98,16 +102,25 @@ final class MediaPipeline: @unchecked Sendable {
 
     var layer: AVSampleBufferDisplayLayer? {
         get { lock.lock(); defer { lock.unlock() }; return layerRef }
-        set { lock.lock(); layerRef = newValue; lock.unlock() }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            guard newValue !== layerRef else { return }
+            layerRef = newValue
+            receiver = newValue.map { synchronizer.sampleBufferReceiver(adding: $0.sampleBufferRenderer) }
+            synchronizer.setRate(1, time: CMClockGetTime(CMClockGetHostTimeClock()))
+        }
     }
 
     var lastFrame: CVPixelBuffer? { lock.lock(); defer { lock.unlock() }; return latestFrame }
 
     func flushDisplay() {
         analyzer?.clear()
-        let l = layer
-        DispatchQueue.main.async { l?.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil) }
-        lock.lock(); latestFrame = nil; lock.unlock()
+        lock.lock()
+        latestFrame = nil
+        let rx = receiver
+        lock.unlock()
+        if let rx { Task { await rx.flush(removingDisplayedImage: true) } }
     }
 
     // MARK: Clock
@@ -173,15 +186,18 @@ final class MediaPipeline: @unchecked Sendable {
         displayRate.record(now)
         if let local = clock.remoteToLocal(captureUs) { latency.record(Double(now - local) / 1000) }
         latestFrame = pb
-        let l = layerRef
+        let rx = receiver
         let rotation = (stream?.sensorOrientation ?? 0) + userRotationValue
         lock.unlock()
         vcam?.push(pb, rotation: rotation)
         analyzer?.submit(pb)
-        guard let l, let sb = DisplayBuffers.sampleBuffer(pb) else { return }
-        let renderer = l.sampleBufferRenderer
-        if renderer.status == .failed { renderer.flush() }
-        renderer.enqueue(sb)
+        guard let rx, let sb = DisplayBuffers.sampleBuffer(pb) else { return }
+        switch rx.enqueueImmediately(CMReadySampleBuffer(unsafeBuffer: sb)) {
+        case .cancelledDueToFlushRequiredToResume, .cancelledDueToError:
+            rx.flush()   // the renderer needs a flush before it accepts frames again
+        default:
+            break
+        }
     }
 
     // MARK: Recording and audio

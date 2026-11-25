@@ -74,7 +74,7 @@ final class VirtualCameraController: NSObject, ObservableObject {
         connectFeeder()
         // The device appears a moment after the extension is approved/started: keep trying.
         retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self, self.enabled else { return }
                 if !self.feeder.isRunning { self.connectFeeder() }
                 self.connected = self.feeder.isRunning
@@ -118,7 +118,8 @@ extension VirtualCameraController: OSSystemExtensionRequestDelegate {
         if ns.domain == OSSystemExtensionErrorDomain, ns.code == OSSystemExtensionError.unsupportedParentBundleLocation.rawValue {
             text = "Mueve PhoneVision a la carpeta Aplicaciones y vuelve a intentarlo."
         }
-        Task { @MainActor in self.install = .failed(text) }
+        let message = text
+        Task { @MainActor in self.install = .failed(message) }
     }
 }
 

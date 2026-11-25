@@ -44,6 +44,7 @@ porque necesita `/var/run/usbmuxd` para la conexión por cable.
 
 ```sh
 Tests/Protocol/run.sh     # pruebas del protocolo y del emparejamiento → ALL PASSED
+Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón y mide saltos y movimiento
 ```
 
 ## Uso
@@ -59,7 +60,7 @@ Tests/Protocol/run.sh     # pruebas del protocolo y del emparejamiento → ALL P
    - Si el mismo iPhone está por cable y por Wi-Fi, la Mac prefiere el cable y cambia sola al
      conectarlo o desconectarlo.
 3. Panel derecho:
-   - **Transmisión**: presets, resolución, fps, códec, bitrate y audio.
+   - **Video**: presets, resolución, fps, códec, bitrate y audio.
    - **Cámara**: lente, zoom, enfoque, exposición, balance de blancos (automático, presets o
      **manual en Kelvin con tinte**), calidez y matiz, **estabilización** (apagada, estándar,
      cinematográfica, extendida o baja latencia, según la lente), **enfoque suave**, enfoque y

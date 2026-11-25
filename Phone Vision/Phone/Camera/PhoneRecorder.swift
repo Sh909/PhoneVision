@@ -10,9 +10,8 @@ final class PhoneRecorder: @unchecked Sendable {
     let height: Int
     let fps: Int
     private let writer: AVAssetWriter
-    private let videoInput: AVAssetWriterInput
-    private let adaptor: AVAssetWriterInputPixelBufferAdaptor
-    private var audioInput: AVAssetWriterInput?
+    private let videoReceiver: AVAssetWriterInput.PixelBufferReceiver
+    private var audioReceiver: AVAssetWriterInput.SampleBufferReceiver?
     private let lock = NSLock()
     private var startTime: CMTime?
     private var lastTime: CMTime = .zero
@@ -42,12 +41,10 @@ final class PhoneRecorder: @unchecked Sendable {
                 AVVideoMaxKeyFrameIntervalDurationKey: 1,
             ] as [String: Any],
         ]
-        videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-        videoInput.expectsMediaDataInRealTime = true
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         videoInput.transform = CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 180)
-        adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: nil)
         guard writer.canAdd(videoInput) else { throw TransportError("El grabador no acepta el video") }
-        writer.add(videoInput)
+        videoReceiver = writer.inputPixelBufferReceiver(for: videoInput, pixelBufferAttributes: nil)
         if withAudio {
             let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
@@ -55,14 +52,14 @@ final class PhoneRecorder: @unchecked Sendable {
                 AVNumberOfChannelsKey: AudioEncoder.channels,
                 AVEncoderBitRateKey: AudioEncoder.bitrate,
             ])
-            a.expectsMediaDataInRealTime = true
             if writer.canAdd(a) {
-                writer.add(a)
-                audioInput = a
+                audioReceiver = writer.inputReceiver(for: a)
             }
         }
-        guard writer.startWriting() else {
-            throw TransportError("No se pudo iniciar la grabación: \(writer.error?.localizedDescription ?? "?")")
+        do {
+            try writer.start()
+        } catch {
+            throw TransportError("No se pudo iniciar la grabación: \(writer.error?.localizedDescription ?? error.localizedDescription)")
         }
     }
 
@@ -74,19 +71,21 @@ final class PhoneRecorder: @unchecked Sendable {
             startTime = time
         }
         guard time > lastTime || lastTime == .zero else { return }
-        if videoInput.isReadyForMoreMediaData {
-            if !adaptor.append(pixelBuffer, withPresentationTime: time) {
-                error = writer.error?.localizedDescription
+        do {
+            // Real time: never wait; if the writer is busy this frame is skipped.
+            if try videoReceiver.appendImmediately(CVReadOnlyPixelBuffer(unsafeBuffer: pixelBuffer), with: time) {
+                lastTime = time
             }
-            lastTime = time
+        } catch {
+            self.error = writer.error?.localizedDescription ?? error.localizedDescription
         }
     }
 
     func appendAudio(_ sampleBuffer: CMSampleBuffer) {
         lock.lock(); defer { lock.unlock() }
-        guard !finished, let audioInput, let start = startTime,
-              CMSampleBufferGetPresentationTimeStamp(sampleBuffer) >= start, audioInput.isReadyForMoreMediaData else { return }
-        audioInput.append(sampleBuffer)
+        guard !finished, let audioReceiver, let start = startTime,
+              CMSampleBufferGetPresentationTimeStamp(sampleBuffer) >= start else { return }
+        _ = try? audioReceiver.appendImmediately(CMReadySampleBuffer(unsafeBuffer: sampleBuffer))
     }
 
     /// Finishes the file (blocking). Returns false when nothing usable was written.
@@ -101,8 +100,8 @@ final class PhoneRecorder: @unchecked Sendable {
             try? FileManager.default.removeItem(at: url)
             return false
         }
-        videoInput.markAsFinished()
-        audioInput?.markAsFinished()
+        videoReceiver.finish()
+        audioReceiver?.finish()
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }
         _ = done.wait(timeout: .now() + 10)

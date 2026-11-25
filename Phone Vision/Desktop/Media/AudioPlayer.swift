@@ -66,14 +66,12 @@ final class AudioPlayer: @unchecked Sendable {
         converter = conv
         syncFrames = AVAudioFrameCount(sampleRate * syncDelayMs / 1000)
         engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: pcm)
-        if let device, let unit = engine.outputNode.audioUnit {
-            var id = device.id
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id,
-                                 UInt32(MemoryLayout<AudioDeviceID>.size))
+        try engine.connectNode(player, to: engine.mainMixerNode, format: pcm)
+        if let device {
+            try engine.outputNode.withAUAudioUnit { (unit: borrowing AUAudioUnit) throws in try unit.setDeviceID(device.id) }
         }
         try engine.start()
-        player.play()
+        try player.playAudio()
         if syncFrames > 0, let silence = AVAudioPCMBuffer(pcmFormat: pcm, frameCapacity: syncFrames) {
             silence.frameLength = syncFrames
             schedule(silence)

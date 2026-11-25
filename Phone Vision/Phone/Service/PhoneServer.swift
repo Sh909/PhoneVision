@@ -79,7 +79,7 @@ final class PhoneServer: ObservableObject {
         startUsb()
         restartWifi()
         Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 BatteryMonitor.shared.refresh()
                 self?.state.addresses = LocalAddresses.ipv4()
             }
@@ -93,9 +93,9 @@ final class PhoneServer: ObservableObject {
             params.requiredInterfaceType = .loopback
             params.allowLocalEndpointReuse = true
             let l = try NWListener(using: params, on: NWEndpoint.Port(rawValue: WireProtocol.usbPort)!)
-            l.newConnectionHandler = { [weak self] c in Task { @MainActor in self?.accept(c, wifi: false) } }
+            l.newConnectionHandler = { [weak self] c in Task { @MainActor [weak self] in self?.accept(c, wifi: false) } }
             l.stateUpdateHandler = { [weak self] s in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     switch s {
                     case .ready: self?.state.usbListening = true
                     case .failed(let e):
@@ -136,9 +136,9 @@ final class PhoneServer: ObservableObject {
                 "name": deviceName,
             ])
             l.service = NWListener.Service(name: "PhoneVision \(deviceName)", type: WireProtocol.serviceType, domain: nil, txtRecord: txt.data)
-            l.newConnectionHandler = { [weak self] c in Task { @MainActor in self?.accept(c, wifi: true) } }
+            l.newConnectionHandler = { [weak self] c in Task { @MainActor [weak self] in self?.accept(c, wifi: true) } }
             l.stateUpdateHandler = { [weak self] s in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     switch s {
                     case .ready:
                         self?.state.wifiListening = true
@@ -202,7 +202,7 @@ final class PhoneServer: ObservableObject {
         thermalCancellable = $thermalProtection.sink { thermalFlag.set($0) }
         s.thermalAuto = { thermalFlag.get() }
         s.onEnded = { [weak self] ended in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self, self.session === ended else { return }
                 self.session = nil
                 self.state.peerName = nil
@@ -211,15 +211,15 @@ final class PhoneServer: ObservableObject {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
         }
-        s.onStream = { [weak self] st in Task { @MainActor in self?.state.stream = st } }
+        s.onStream = { [weak self] st in Task { @MainActor [weak self] in self?.state.stream = st } }
         s.onStats = { [weak self] fps, bps, dropped in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.state.encoderFps = fps
                 self?.state.bitrateBps = bps
                 self?.state.droppedFrames = dropped
             }
         }
-        s.onNotice = { [weak self] text in Task { @MainActor in self?.state.notice = text } }
+        s.onNotice = { [weak self] text in Task { @MainActor [weak self] in self?.state.notice = text } }
         session = s
         state.peerName = s.peerName
         state.peerTransport = s.transport

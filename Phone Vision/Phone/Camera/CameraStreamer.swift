@@ -184,6 +184,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             pipelineLock.lock(); audioEncoder = nil; pipelineLock.unlock()
             let started = try startTestPattern(requested, pattern: pattern)
             active = started
+            startStateTimer()
             return started
         }
         pattern.stop()
@@ -492,6 +493,9 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         var c = ControlCapabilities()
         let all = entries.map(\.descriptor) + (entries.isEmpty || forceTestPattern ? [TestPattern.descriptor] : [])
         guard let d = device else {
+            // Test pattern: simulated controls (ranges like an iPhone's main lens) so the Mac UI can
+            // be exercised without a camera. They are echoed back but change nothing in the picture.
+            if active?.cameraId == TestPattern.cameraId { c = Self.simulatedCapabilities }
             return CameraCapabilities(cameras: all, activeCameraId: active?.cameraId ?? "", controls: c)
         }
         let mult = Float(d.displayVideoZoomFactorMultiplier)
@@ -536,8 +540,42 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
     }
 
     /// Applies the complete desired state (clamped to the capabilities) without restarting the encoder.
+    static let simulatedCapabilities: ControlCapabilities = {
+        var c = ControlCapabilities()
+        c.zoomMin = 1; c.zoomMax = 10
+        c.autoFocus = true; c.manualFocus = true; c.minFocusDistance = 10
+        c.evMin = -6; c.evMax = 6; c.evStepNumerator = 1; c.evStepDenominator = 3
+        c.manualSensor = true; c.isoMin = 50; c.isoMax = 3200
+        c.exposureMinNs = 125_000; c.exposureMaxNs = 33_333_333
+        c.whiteBalances = WhiteBalance.allCases
+        c.aeLock = true; c.awbLock = true; c.torch = true
+        c.afRegions = 1; c.aeRegions = 1; c.colorGains = true
+        c.stabilizationModes = [.off, .standard, .cinematic, .lowLatency]
+        c.smoothFocus = true; c.faceDriven = true; c.videoHdr = true; c.lowLightBoost = true
+        return c
+    }()
+
+    /// Clamps like a real camera would, so the echo behaves like an iPhone's.
+    private func simulateControls(_ wanted: CameraControls) {
+        let k = Self.simulatedCapabilities
+        var c = wanted
+        c.zoomRatio = min(max(c.zoomRatio, k.zoomMin), k.zoomMax)
+        c.evIndex = min(max(c.evIndex, k.evMin), k.evMax)
+        c.iso = c.iso == 0 ? 0 : min(max(c.iso, k.isoMin), k.isoMax)
+        c.exposureTimeNs = c.exposureTimeNs == 0 ? 0 : min(max(c.exposureTimeNs, k.exposureMinNs), k.exposureMaxNs)
+        c.focusDistance = min(max(c.focusDistance, 0), k.minFocusDistance)
+        c.wbKelvin = min(max(c.wbKelvin, 2000), 12000)
+        c.wbTint = min(max(c.wbTint, -150), 150)
+        c.warmth = min(max(c.warmth, -1), 1)
+        c.tint = min(max(c.tint, -1), 1)
+        controls = c
+    }
+
     func applyControls(_ wanted: CameraControls) {
-        guard let d = device else { controls = wanted; return }
+        guard let d = device else {
+            if active?.cameraId == TestPattern.cameraId { simulateControls(wanted) } else { controls = wanted }
+            return
+        }
         var c = wanted
         do { try d.lockForConfiguration() } catch { return }
         defer { d.unlockForConfiguration() }
@@ -741,6 +779,18 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
     }
 
     private func reportState() {
+        if device == nil, active?.cameraId == TestPattern.cameraId {
+            var s = CameraState()
+            s.iso = controls.exposureMode == .manual && controls.iso > 0 ? controls.iso : 200
+            s.exposureTimeNs = controls.exposureMode == .manual && controls.exposureTimeNs > 0 ? controls.exposureTimeNs : 16_666_667
+            s.afState = AfState.passiveFocused
+            s.zoomRatio = controls.zoomRatio
+            s.controls = controls
+            s.kelvin = controls.whiteBalance == .manual ? controls.wbKelvin : 5200
+            s.tintValue = controls.whiteBalance == .manual ? controls.wbTint : 4
+            output?.cameraState(s)
+            return
+        }
         guard let d = device, active != nil else { return }
         var s = CameraState()
         s.iso = Int(d.iso)

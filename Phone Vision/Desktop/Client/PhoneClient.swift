@@ -120,7 +120,7 @@ final class PhoneClient: ObservableObject {
         config = settings.streamConfig
         if ProcessInfo.processInfo.environment["PHONEVISION_AUDIO"] == "1" { config.audio = true }
         audio.listening = settings.listenAudio
-        pipeline.requestKeyframe = { [weak self] in Task { @MainActor in self?.send(.requestKeyframe) } }
+        pipeline.requestKeyframe = { [weak self] in Task { @MainActor [weak self] in self?.send(.requestKeyframe) } }
     }
 
     var isActive: Bool { phase != .disconnected }
@@ -280,11 +280,11 @@ final class PhoneClient: ObservableObject {
             case .pong(let p): pipe.pong(p)
             case .fileChunk(let chunk):
                 let result = Result { try receiver.accept(chunk) }
-                Task { @MainActor in self?.handleTransfer(result) }
-            default: Task { @MainActor in self?.handle(m) }
+                Task { @MainActor [weak self] in self?.handleTransfer(result) }
+            default: Task { @MainActor [weak self] in self?.handle(m) }
             }
         }
-        c.onClosed = { [weak self, weak c] e in Task { @MainActor in self?.connectionLost(c, e) } }
+        c.onClosed = { [weak self, weak c] e in Task { @MainActor [weak self] in self?.connectionLost(c, e) } }
         c.startReading()
         reconnectAttempts = 0
         phase = .connected
@@ -293,7 +293,7 @@ final class PhoneClient: ObservableObject {
         c.sendControl(.startStream(StartStream(config: config)))
         tickTimer?.invalidate()
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
+            Task { @MainActor [weak self] in self?.tick() }
         }
         tick()
         Log.info("Connected to \(ack.deviceName) over \(t.rawValue)")
