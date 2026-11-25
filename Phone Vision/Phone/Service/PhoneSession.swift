@@ -1,6 +1,7 @@
 #if os(iOS)
 import Foundation
 import AVFoundation
+import CoreMotion
 
 /// One connected Mac. Owns the camera while connected.
 /// Camera work runs on a private serial queue so neither the socket nor the UI blocks.
@@ -26,6 +27,9 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
     private var audioWanted = false
     private var audioAnnounced = false
     private var ended = false
+    private let motion = CMMotionManager()
+    private var lastMotion = MotionState(roll: 999, pitch: 999)
+    private var lastMotionSent = Date.distantPast
 
     /// Settings read from the app.
     var micAllowed: () -> Bool = { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
@@ -56,6 +60,27 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         t.setEventHandler { [weak self] in self?.sendStatus() }
         t.resume()
         statusTimer = t
+        startMotion()
+    }
+
+    /// Tilt for the level guide: ~10 Hz, only when it moved (or once a second).
+    private func startMotion() {
+        guard motion.isDeviceMotionAvailable else { return }
+        motion.deviceMotionUpdateInterval = 0.1
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = 1
+        motion.startDeviceMotionUpdates(to: q) { [weak self] dm, _ in
+            guard let self, let g = dm?.gravity, !self.connection.isClosed else { return }
+            let roll = Float(atan2(g.x, -g.y) * 180 / .pi)
+            let pitch = Float(asin(max(-1, min(1, g.z))) * 180 / .pi)
+            let now = Date()
+            if abs(roll - self.lastMotion.roll) > 0.2 || abs(pitch - self.lastMotion.pitch) > 0.5
+                || now.timeIntervalSince(self.lastMotionSent) > 1 {
+                self.lastMotion = MotionState(roll: (roll * 10).rounded() / 10, pitch: (pitch * 10).rounded() / 10)
+                self.lastMotionSent = now
+                self.connection.sendControl(.motion(self.lastMotion))
+            }
+        }
     }
 
     func close() { connection.close() }
@@ -106,6 +131,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         Log.info("Connection with \(self.peerName) closed: \(error?.localizedDescription ?? "ok")")
         queue.async { [self] in
             ended = true
+            motion.stopDeviceMotionUpdates()
             statusTimer?.cancel()
             recordingConfig = nil
             camera.stop()

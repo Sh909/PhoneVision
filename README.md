@@ -60,13 +60,24 @@ Tests/Protocol/run.sh     # pruebas del protocolo y del emparejamiento → ALL P
      conectarlo o desconectarlo.
 3. Panel derecho:
    - **Transmisión**: presets, resolución, fps, códec, bitrate y audio.
-   - **Cámara**: lente, zoom, enfoque, exposición, balance de blancos, calidez y matiz, linterna, EIS.
+   - **Cámara**: lente, zoom, enfoque, exposición, balance de blancos (automático, presets o
+     **manual en Kelvin con tinte**), calidez y matiz, **estabilización** (apagada, estándar,
+     cinematográfica, extendida o baja latencia, según la lente), **enfoque suave**, enfoque y
+     exposición en caras, **video HDR**, **realce con poca luz**, estado del **desenfoque de fondo** y
+     linterna.
+   - **Guías** (como un monitor de cámara; solo en la vista previa, no se graban ni salen por la
+     webcam): **guía de proporción** (16:9, 4:3, 1:1, 4:5, 9:16, 2.39:1), **cuadrícula** de tercios,
+     **nivel** del horizonte (con el giroscopio del iPhone), **asistencia de enfoque** (focus
+     peaking, con color y sensibilidad), **cebras** de sobreexposición, **histograma** y **espejo**.
    - **Capturar**: webcam virtual, foto a resolución completa (con temporizador y ráfaga), grabar en
      la Mac o en el iPhone, transferir.
    - **Audio**: escuchar, volumen y salida.
 4. **Clic en la imagen** para enfocar y medir la luz en ese punto. Al girar el iPhone, la imagen se
    endereza sola.
-5. Atajos: ⌘P foto, ⌘R grabar/parar, ⌘G girar 90°, ⌘K webcam virtual, ⌘D desconectar.
+5. **Desenfoque de fondo**: iOS no deja que una app lo active por código. En el iPhone, PhoneVision →
+   *Desenfoque de fondo y efectos de video…* (o Centro de control → Efectos de video); la Mac muestra
+   si está activo. Depende de la lente y el formato (suele ir con la frontal a 1080p o menos).
+6. Atajos: ⌘P foto, ⌘R grabar/parar, ⌘G girar 90°, ⌘K webcam virtual, ⌘D desconectar.
 
 Archivos en la Mac: `~/Pictures/PhoneVision` y `~/Movies/PhoneVision` (se pueden cambiar). En el
 iPhone: app Fotos y *Archivos → En mi iPhone → PhoneVision*.
@@ -102,11 +113,14 @@ extensión, macOS pide aprobarla otra vez.
   - **webcam virtual** a 30 fps con la imagen real;
   - **rotación en vivo**: al poner el iPhone horizontal pasó de 90° a 0° sin cortar el video, y la
     imagen se vio derecha.
+  - por **cable** con imagen real: ~43 ms de latencia total (cable 0,9 ms);
+  - **nivel, temperatura y tinte manuales, estabilización, asistencia de enfoque y cebras** comprobados
+    en la cámara real. El histograma y las guías, con el patrón del simulador.
 
 ## Pendiente / limitaciones
 
-- Falta probar con la cámara real: la grabación en el iPhone (con «Transferir»), el cable con
-  imagen real, el audio del micrófono y la webcam dentro de FaceTime, Zoom u OBS. El formato 720p
+- Falta probar con la cámara real: la grabación en el iPhone (con «Transferir»), el audio del
+  micrófono, el desenfoque de fondo (con la lente frontal) y la webcam dentro de FaceTime, Zoom u OBS. El formato 720p
   de la webcam no quedó comprobado.
 - **El modo de baja latencia del codificador de VideoToolbox está apagado.** En el iPhone 15 con
   iOS 27 dejaba la cámara en negro para todas las apps hasta reiniciar (ver `ESTADO.md`). Sin él, la

@@ -36,7 +36,7 @@ struct DesktopCommands: Commands {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case stream = "Transmisión", camera = "Cámara", capture = "Capturar", audio = "Audio"
+    case stream = "Transmisión", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
     var id: String { rawValue }
 }
 
@@ -52,7 +52,7 @@ struct DesktopRootView: View {
             DeviceSidebar(model: model)
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
         } detail: {
-            PreviewArea(client: client)
+            PreviewArea(client: client, assists: model.assists)
                 .inspector(isPresented: $showInspector) {
                     VStack(spacing: 0) {
                         Picker("", selection: $tab) {
@@ -67,6 +67,7 @@ struct DesktopRootView: View {
                                 switch tab {
                                 case .stream: StreamPanel(client: client)
                                 case .camera: CameraPanel(client: client)
+                                case .guides: AssistPanel(assists: model.assists)
                                 case .capture: CapturePanel(client: client)
                                 case .audio: AudioPanel(client: client)
                                 }
@@ -227,6 +228,7 @@ struct DeviceRow: View {
 
 struct PreviewArea: View {
     @ObservedObject var client: PhoneClient
+    @ObservedObject var assists: PreviewAssists
     @State private var focusPoint: CGPoint?
     @State private var focusToken = 0
     @State private var showStats = true
@@ -235,8 +237,12 @@ struct PreviewArea: View {
 
     var body: some View {
         ZStack {
-            VideoSurface(pipeline: client.pipeline, rotation: rotation) { p, size in tapped(p, size) }
-            if client.stream == nil { statusOverlay }
+            VideoSurface(pipeline: client.pipeline, rotation: rotation, mirror: assists.mirror) { p, size in tapped(p, size) }
+            if let s = client.stream {
+                GuidesOverlay(assists: assists, stream: s, rotation: rotation, motion: client.motion)
+            } else {
+                statusOverlay
+            }
             if let f = focusPoint {
                 RoundedRectangle(cornerRadius: 3).stroke(Color.yellow, lineWidth: 2)
                     .frame(width: 70, height: 70)
@@ -298,7 +304,9 @@ struct PreviewArea: View {
 
     private func tapped(_ p: CGPoint, _ size: CGSize) {
         guard let s = client.stream, (client.camera.capabilities?.controls.afRegions ?? 0) > 0 else { return }
-        guard let (x, y) = FrameGeometry.viewToFrame(px: p.x, py: p.y, viewW: size.width, viewH: size.height,
+        // With the mirrored preview, undo the flip before mapping the click to the frame.
+        let px = assists.mirror ? size.width - p.x : p.x
+        guard let (x, y) = FrameGeometry.viewToFrame(px: px, py: p.y, viewW: size.width, viewH: size.height,
                                                      frameW: s.width, frameH: s.height, rotation: rotation) else { return }
         client.tapToFocus(x: x, y: y)
         focusPoint = p

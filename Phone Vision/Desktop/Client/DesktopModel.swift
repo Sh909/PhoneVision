@@ -15,6 +15,7 @@ final class DesktopModel: ObservableObject {
     let client: PhoneClient
     let wifi = WifiDiscovery()
     let vcam = VirtualCameraController()
+    let assists = PreviewAssists()
 
     @Published private(set) var iphones: [UsbIPhone] = []
     @Published private(set) var trusted: [TrustedPhone] = []
@@ -38,6 +39,8 @@ final class DesktopModel: ObservableObject {
         client.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         vcam.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         client.pipeline.vcam = vcam.feeder
+        client.pipeline.analyzer = assists.analyzer
+        assists.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         wifi.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
     }
 

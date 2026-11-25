@@ -183,6 +183,12 @@ struct PhoneRootView: View {
     private var optionsSection: some View {
         Section("Opciones") {
             Toggle("Vista previa local", isOn: $showPreview)
+            Button {
+                AVCaptureDevice.showSystemUserInterface(.videoEffects)
+            } label: {
+                Label("Desenfoque de fondo y efectos de video…", systemImage: "person.crop.rectangle")
+            }
+            .disabled(server.state.stream == nil)
             Toggle("Protección térmica", isOn: $server.thermalProtection)
             Toggle("Patrón de prueba (sin cámara)", isOn: $server.testPattern)
             HStack {

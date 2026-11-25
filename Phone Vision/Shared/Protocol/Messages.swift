@@ -26,9 +26,16 @@ enum ExposureMode: Int, CaseIterable { case auto = 0, manual = 1 }
 enum WhiteBalance: Int, CaseIterable {
     case auto = 0, daylight = 1, cloudy = 2, incandescent = 3
     case fluorescent = 4, shade = 5, twilight = 6, warmFluorescent = 7
+    /// Manual temperature (Kelvin) and tint: `CameraControls.wbKelvin` / `wbTint`.
+    case manual = 8
 }
 
 enum CaptureDestination: Int, CaseIterable { case phone = 0, desktop = 1, both = 2 }
+
+/// Video stabilisation modes (subset of AVCaptureVideoStabilizationMode the iPhone offers).
+enum Stabilization: Int, CaseIterable {
+    case off = 0, standard = 1, cinematic = 2, cinematicExtended = 3, cinematicExtendedEnhanced = 4, lowLatency = 5
+}
 
 private extension RawRepresentable where RawValue == Int {
     init(proto f: ProtoField, fallback: Self) { self = Self(rawValue: f.int) ?? fallback }
@@ -528,6 +535,14 @@ struct ControlCapabilities: ProtoMessage, Equatable {
     var aeRegions = 0
     /// Warmth/tint on top of the white balance.
     var colorGains = false
+    /// Stabilisation modes the active lens/format supports (always includes off).
+    var stabilizationModes: [Stabilization] = []
+    var smoothFocus = false
+    var faceDriven = false
+    var videoHdr = false
+    var lowLightBoost = false
+    /// System background blur (Portrait video effect) is possible with this format.
+    var portraitEffect = false
 
     init() {}
 
@@ -555,6 +570,12 @@ struct ControlCapabilities: ProtoMessage, Equatable {
         w.int(21, afRegions, default: 0)
         w.int(22, aeRegions, default: 0)
         w.bool(23, colorGains, default: false)
+        for m in stabilizationModes { w.int(24, m.rawValue) }
+        w.bool(25, smoothFocus, default: false)
+        w.bool(26, faceDriven, default: false)
+        w.bool(27, videoHdr, default: false)
+        w.bool(28, lowLightBoost, default: false)
+        w.bool(29, portraitEffect, default: false)
     }
 
     init(proto data: Data) throws {
@@ -583,6 +604,12 @@ struct ControlCapabilities: ProtoMessage, Equatable {
             case 21: afRegions = f.int
             case 22: aeRegions = f.int
             case 23: colorGains = f.bool
+            case 24: stabilizationModes += f.varints.compactMap { Stabilization(rawValue: Int(Int32(truncatingIfNeeded: $0))) }
+            case 25: smoothFocus = f.bool
+            case 26: faceDriven = f.bool
+            case 27: videoHdr = f.bool
+            case 28: lowLightBoost = f.bool
+            case 29: portraitEffect = f.bool
             default: break
             }
         }
@@ -636,6 +663,16 @@ struct CameraControls: ProtoMessage, Equatable, Hashable {
     var warmth: Float = 0
     /// -1 more magenta … +1 greener.
     var tint: Float = 0
+    var stabilization: Stabilization = .off
+    /// Manual white balance (whiteBalance == .manual): temperature in Kelvin and tint (-150…150).
+    var wbKelvin = 5500
+    var wbTint: Float = 0
+    /// Slower, steadier autofocus (less "breathing" on video).
+    var smoothFocus = true
+    /// Focus and exposure follow detected faces.
+    var faceDriven = true
+    var videoHdr = false
+    var lowLightBoost = false
 
     init() {}
 
@@ -655,6 +692,13 @@ struct CameraControls: ProtoMessage, Equatable, Hashable {
         w.bool(13, eis, default: false)
         w.float(14, warmth, default: 0)
         w.float(15, tint, default: 0)
+        w.enumField(16, stabilization, default: .off)
+        w.int(17, wbKelvin, default: 5500)
+        w.float(18, wbTint, default: 0)
+        w.bool(19, smoothFocus, default: true)
+        w.bool(20, faceDriven, default: true)
+        w.bool(21, videoHdr, default: false)
+        w.bool(22, lowLightBoost, default: false)
     }
 
     init(proto data: Data) throws {
@@ -675,6 +719,13 @@ struct CameraControls: ProtoMessage, Equatable, Hashable {
             case 13: eis = f.bool
             case 14: warmth = f.float
             case 15: tint = f.float
+            case 16: stabilization = Stabilization(proto: f, fallback: .off)
+            case 17: wbKelvin = f.int
+            case 18: wbTint = f.float
+            case 19: smoothFocus = f.bool
+            case 20: faceDriven = f.bool
+            case 21: videoHdr = f.bool
+            case 22: lowLightBoost = f.bool
             default: break
             }
         }
@@ -724,6 +775,12 @@ struct CameraState: ProtoMessage, Equatable {
     var afState = 0
     var zoomRatio: Float = 0
     var controls: CameraControls? = nil
+    /// White balance the camera is using right now (to start the manual sliders from it).
+    var kelvin = 0
+    var tintValue: Float = 0
+    /// System video effects currently on (changed by the user in the iPhone's Control Center).
+    var portraitEffectActive = false
+    var studioLightActive = false
 
     init() {}
 
@@ -734,6 +791,10 @@ struct CameraState: ProtoMessage, Equatable {
         w.int(4, afState, default: 0)
         w.float(5, zoomRatio, default: 0)
         if let c = controls { w.message(6, c) }
+        w.int(7, kelvin, default: 0)
+        w.float(8, tintValue, default: 0)
+        w.bool(9, portraitEffectActive, default: false)
+        w.bool(10, studioLightActive, default: false)
     }
 
     init(proto data: Data) throws {
@@ -745,6 +806,10 @@ struct CameraState: ProtoMessage, Equatable {
             case 4: afState = f.int
             case 5: zoomRatio = f.float
             case 6: controls = try f.message(CameraControls.self)
+            case 7: kelvin = f.int
+            case 8: tintValue = f.float
+            case 9: portraitEffectActive = f.bool
+            case 10: studioLightActive = f.bool
             default: break
             }
         }
@@ -1034,6 +1099,30 @@ struct AudioStopped: ProtoMessage, Equatable {
     }
 }
 
+// MARK: - Motion (level)
+
+/// iPhone tilt for the level guide, ~10 times per second while streaming. Degrees.
+/// `roll`: rotation around the camera axis (0 = upright in portrait, clockwise positive);
+/// `pitch`: camera pointing up (+) or down (−).
+struct MotionState: ProtoMessage, Equatable {
+    var roll: Float = 0
+    var pitch: Float = 0
+    init(roll: Float = 0, pitch: Float = 0) { self.roll = roll; self.pitch = pitch }
+    func encode(to w: inout ProtoWriter) {
+        w.float(1, roll, default: 0)
+        w.float(2, pitch, default: 0)
+    }
+    init(proto data: Data) throws {
+        try ProtoReader.forEach(data) { f in
+            switch f.number {
+            case 1: roll = f.float
+            case 2: pitch = f.float
+            default: break
+            }
+        }
+    }
+}
+
 // MARK: - Envelope
 
 /// The single message carried by a CONTROL frame (protobuf `oneof` in `Envelope`).
@@ -1067,6 +1156,7 @@ enum ControlMessage: Equatable {
     case fileChunk(FileChunk)
     case audioStarted(AudioStarted)
     case audioStopped(AudioStopped)
+    case motion(MotionState)
     /// A message from a newer protocol revision; receivers ignore it.
     case unknown(field: Int)
 
@@ -1108,6 +1198,7 @@ enum ControlMessage: Equatable {
         case .fileChunk(let m): return (27, m)
         case .audioStarted(let m): return (28, m)
         case .audioStopped(let m): return (29, m)
+        case .motion(let m): return (30, m)
         case .unknown: return (0, StopStream())
         }
     }
@@ -1157,6 +1248,7 @@ enum ControlMessage: Equatable {
             case 27: m = .fileChunk(try FileChunk(proto: d))
             case 28: m = .audioStarted(try AudioStarted(proto: d))
             case 29: m = .audioStopped(try AudioStopped(proto: d))
+            case 30: m = .motion(try MotionState(proto: d))
             default: m = .unknown(field: f.number)
             }
             found = m

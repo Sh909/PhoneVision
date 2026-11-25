@@ -17,10 +17,12 @@ var caps = ControlCapabilities()
 caps.zoomMin = 0.5; caps.zoomMax = 15; caps.autoFocus = true; caps.manualFocus = true; caps.minFocusDistance = 10
 caps.evMin = -24; caps.evMax = 24; caps.evStepDenominator = 3; caps.manualSensor = true; caps.isoMin = 32; caps.isoMax = 3200
 caps.exposureMinNs = 14000; caps.exposureMaxNs = 1_000_000_000; caps.whiteBalances = [.auto, .daylight, .cloudy]
+caps.stabilizationModes = [.off, .standard, .lowLatency]; caps.smoothFocus = true; caps.videoHdr = true; caps.portraitEffect = true
 caps.aeLock = true; caps.awbLock = true; caps.torch = true; caps.eis = true; caps.afRegions = 1; caps.aeRegions = 1
 var ctl = CameraControls(); ctl.zoomRatio = 2.5; ctl.focusMode = .manual; ctl.focusDistance = 1.5; ctl.exposureMode = .manual
+ctl.stabilization = .cinematicExtended; ctl.wbKelvin = 3200; ctl.wbTint = -12.5; ctl.smoothFocus = false; ctl.faceDriven = false; ctl.videoHdr = true; ctl.lowLightBoost = true
 ctl.iso = 400; ctl.exposureTimeNs = 16_666_666; ctl.whiteBalance = .cloudy; ctl.torch = true; ctl.evIndex = -3
-var st = CameraState(); st.iso = 100; st.exposureTimeNs = 1000; st.afState = 2; st.zoomRatio = 1; st.controls = CameraControls()
+var st = CameraState(); st.iso = 100; st.exposureTimeNs = 1000; st.afState = 2; st.zoomRatio = 1; st.controls = CameraControls(); st.kelvin = 5100; st.tintValue = 3; st.portraitEffectActive = true
 let msgs: [ControlMessage] = [
     .hello(Hello(deviceName: "Mac", appVersion: "1.0", deviceId: "abc", authToken: "")),
     .hello(Hello(protocolVersion: 1, role: .desktop, deviceName: "")),
@@ -53,6 +55,8 @@ let msgs: [ControlMessage] = [
     .fileChunk(FileChunk(fileId: "x", offset: 0)), .fileChunk(FileChunk(fileId: "x", offset: 65536, data: Data([9, 9]), totalSize: 70000, last: true, name: "v.mp4", kind: "video")),
     .audioStarted(AudioStarted()), .audioStarted(AudioStarted(sampleRate: 44100, channels: 2, bitrateBps: 128000, config: Data([0x11, 0x88]))),
     .audioStopped(AudioStopped()), .audioStopped(AudioStopped(reason: "perm")),
+    .motion(MotionState()), .motion(MotionState(roll: -3.5, pitch: 12)),
+    .setCameraControls(SetCameraControls(controls: { var c = CameraControls(); c.whiteBalance = .manual; c.wbKelvin = 2800; return c }())),
 ]
 for msg in msgs {
     let back = try? ControlMessage.decode(msg.encode())

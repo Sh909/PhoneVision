@@ -47,6 +47,8 @@ final class MediaPipeline: @unchecked Sendable {
     private var userRotationValue = 0
     /// Virtual camera sink; frames are pushed upright (sensor + user rotation).
     var vcam: VirtualCameraFeeder?
+    /// Focus peaking / zebras / histogram (preview only).
+    var analyzer: FrameAnalyzer?
 
     var userRotation: Int {
         get { lock.lock(); defer { lock.unlock() }; return userRotationValue }
@@ -102,6 +104,7 @@ final class MediaPipeline: @unchecked Sendable {
     var lastFrame: CVPixelBuffer? { lock.lock(); defer { lock.unlock() }; return latestFrame }
 
     func flushDisplay() {
+        analyzer?.clear()
         let l = layer
         DispatchQueue.main.async { l?.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil) }
         lock.lock(); latestFrame = nil; lock.unlock()
@@ -174,6 +177,7 @@ final class MediaPipeline: @unchecked Sendable {
         let rotation = (stream?.sensorOrientation ?? 0) + userRotationValue
         lock.unlock()
         vcam?.push(pb, rotation: rotation)
+        analyzer?.submit(pb)
         guard let l, let sb = DisplayBuffers.sampleBuffer(pb) else { return }
         let renderer = l.sampleBufferRenderer
         if renderer.status == .failed { renderer.flush() }

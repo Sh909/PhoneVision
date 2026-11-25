@@ -89,6 +89,8 @@ final class PhoneClient: ObservableObject {
     /// Name of the phone asking for its PIN (pairing sheet), nil when not pairing.
     @Published private(set) var pinPrompt: String?
     /// Extra clockwise rotation chosen by the user ("Girar 90°").
+    /// iPhone tilt (level guide), ~10 Hz.
+    @Published private(set) var motion: MotionState?
     @Published var userRotation = 0 { didSet { pipeline.userRotation = userRotation } }
 
     let pipeline = MediaPipeline()
@@ -365,7 +367,9 @@ final class PhoneClient: ObservableObject {
                 CVPixelBufferUnlockBaseAddress(pb, .readOnly)
             }
             let feeder = pipeline.vcam
-            let vcamInfo = "vcam=\(feeder?.isRunning == true ? "on" : "off") sent=\(feeder?.framesSent ?? 0) err=\(feeder?.lastError ?? "-") "
+            let caps = camera.capabilities?.controls
+            let extra = "roll=\(motion.map { String($0.roll) } ?? "-") pitch=\(motion.map { String($0.pitch) } ?? "-") stab=\(caps?.stabilizationModes.map(\.rawValue) ?? []) hdr=\(caps?.videoHdr ?? false) lowlight=\(caps?.lowLightBoost ?? false) smooth=\(caps?.smoothFocus ?? false) portrait=\(caps?.portraitEffect ?? false) wbNow=\(camera.live?.kelvin ?? 0)K/\(camera.live?.tintValue ?? 0) "
+            let vcamInfo = extra + "vcam=\(feeder?.isRunning == true ? "on" : "off") sent=\(feeder?.framesSent ?? 0) err=\(feeder?.lastError ?? "-") "
             let line = vcamInfo + String(format: "luma=%.0f rot=%d phase=%@ stream=%@ rx=%.0f shown=%.0f kbps=%lld lat=%.1f phone=%.1f net=%.1f rtt=%.1f drop=%lld dec=%@ audio=%.0f cams=%d controls=%@ msg=%@\n",
                               luma, stream?.sensorOrientation ?? -1, phase.rawValue, stream.map { "\($0.width)x\($0.height)@\($0.fps)" } ?? "-", s.receivedFps, s.displayedFps,
                               s.bitrateBps / 1000, s.latencyMs ?? -1, s.phoneLatencyMs ?? -1, s.networkLatencyMs ?? -1, s.rttMs ?? -1,
@@ -415,6 +419,8 @@ final class PhoneClient: ObservableObject {
             notice = s.reason.isEmpty ? nil : s.reason
         case .deviceStatus(let s):
             lastStatus = s
+        case .motion(let m):
+            motion = m
         case .audioStarted(let a): startAudio(a)
         case .audioStopped(let a): stopAudio(a.reason.isEmpty ? nil : a.reason)
         case .cameraCapabilities(let caps):

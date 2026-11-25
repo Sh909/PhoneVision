@@ -45,6 +45,17 @@ Interruptores de diagnóstico del iPhone (variables de entorno): `PV_DIAG_NOENCO
 `PV_LOWLATENCY`, `PV_DIAG_NOPHOTO`, `PV_DIAG_PRESET`, `PV_DIAG_NOCONTROLS`,
 `PV_DIAG_DEFAULTPIXELS` y `PV_FORCE_FORMAT`. En el simulador también existe `-PV_DIAG_ROTATION 90`.
 
+## Opciones tipo monitor de cámara (25/11)
+
+- Protocolo: `CameraControls` 16–22 (estabilización, Kelvin/tinte manual, enfoque suave, caras,
+  HDR, poca luz), `ControlCapabilities` 24–29, `CameraState` 7–10 (Kelvin/tinte actuales y efectos
+  del sistema) y el mensaje nuevo `MotionState` (sobre 30, ~10 Hz) para el nivel.
+- Mac: `PreviewAssists` (opciones guardadas), `FrameAnalyzer` (peaking, cebras e histograma con
+  Core Image, unas 8 veces por segundo y solo si están activos), `Guides.swift` (proporción,
+  cuadrícula, nivel e histograma) y la pestaña **Guías**.
+- Probado en el iPhone 15 por cable: nivel, Kelvin/tinte, estabilización (modos 0–4: no hay baja
+  latencia en ese formato), peaking y cebras. Falta: desenfoque de fondo con la frontal.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.

@@ -519,6 +519,13 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         c.afRegions = d.isFocusPointOfInterestSupported ? 1 : 0
         c.aeRegions = d.isExposurePointOfInterestSupported ? 1 : 0
         c.colorGains = customWb
+        let f = d.activeFormat
+        c.stabilizationModes = [.off] + Self.stabilizationMap.filter { f.isVideoStabilizationModeSupported($0.1) }.map(\.0)
+        c.smoothFocus = d.isSmoothAutoFocusSupported
+        c.faceDriven = true
+        c.videoHdr = f.isVideoHDRSupported
+        c.lowLightBoost = d.isLowLightBoostSupported
+        c.portraitEffect = f.isPortraitEffectSupported
         return CameraCapabilities(cameras: all, activeCameraId: d.uniqueID, controls: c)
     }
 
@@ -607,17 +614,45 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             c.torch = false
         }
 
-        // Stabilisation (EIS adds latency and crops; off by default).
+        // Stabilisation (adds latency and crops; off by default). `eis` is kept for older peers.
         c.ois = false
-        if let conn = videoOutput.connection(with: .video), conn.isVideoStabilizationSupported {
-            let mode: AVCaptureVideoStabilizationMode = c.eis && d.activeFormat.isVideoStabilizationModeSupported(.standard) ? .standard : .off
-            conn.preferredVideoStabilizationMode = mode
-            c.eis = mode == .standard
+        if c.stabilization == .off && c.eis { c.stabilization = .standard }
+        if let conn = videoOutput.connection(with: .video), conn.isVideoStabilizationSupported,
+           let wanted = Self.stabilizationMap.first(where: { $0.0 == c.stabilization })?.1,
+           d.activeFormat.isVideoStabilizationModeSupported(wanted) {
+            conn.preferredVideoStabilizationMode = wanted
         } else {
-            c.eis = false
+            videoOutput.connection(with: .video)?.preferredVideoStabilizationMode = .off
+            c.stabilization = .off
+        }
+        c.eis = c.stabilization != .off
+
+        // Video-friendly focus and exposure.
+        if d.isSmoothAutoFocusSupported { d.isSmoothAutoFocusEnabled = c.smoothFocus } else { c.smoothFocus = false }
+        d.automaticallyAdjustsFaceDrivenAutoFocusEnabled = c.faceDriven
+        d.automaticallyAdjustsFaceDrivenAutoExposureEnabled = c.faceDriven
+        if !c.faceDriven {
+            d.isFaceDrivenAutoFocusEnabled = false
+            d.isFaceDrivenAutoExposureEnabled = false
+        }
+        if d.activeFormat.isVideoHDRSupported {
+            d.automaticallyAdjustsVideoHDREnabled = false
+            d.isVideoHDREnabled = c.videoHdr
+        } else {
+            c.videoHdr = false
+        }
+        if d.isLowLightBoostSupported {
+            d.automaticallyEnablesLowLightBoostWhenAvailable = c.lowLightBoost
+        } else {
+            c.lowLightBoost = false
         }
         controls = c
     }
+
+    static let stabilizationMap: [(Stabilization, AVCaptureVideoStabilizationMode)] = [
+        (.standard, .standard), (.cinematic, .cinematic), (.cinematicExtended, .cinematicExtended),
+        (.cinematicExtendedEnhanced, .cinematicExtendedEnhanced), (.lowLatency, .lowLatency),
+    ]
 
     private static let presetKelvin: [WhiteBalance: Float] = [
         .daylight: 5500, .cloudy: 6500, .incandescent: 2850, .fluorescent: 4000,
@@ -629,7 +664,15 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         c.warmth = min(max(c.warmth, -1), 1)
         c.tint = min(max(c.tint, -1), 1)
         let needsCustom = custom && (c.whiteBalance != .auto || c.warmth != 0 || c.tint != 0)
-        if needsCustom {
+        if custom && c.whiteBalance == .manual {
+            // Manual: the temperature/tint of the light (like a cinema camera's white balance).
+            c.wbKelvin = min(max(c.wbKelvin, 2000), 12000)
+            c.wbTint = min(max(c.wbTint, -150), 150)
+            let target = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: Float(c.wbKelvin), tint: c.wbTint)
+            d.setWhiteBalanceModeLocked(with: normalized(d.deviceWhiteBalanceGains(for: target), max: d.maxWhiteBalanceGain),
+                                        completionHandler: nil)
+            c.awbLock = false
+        } else if needsCustom {
             // Base: the preset temperature, or what auto white balance is using right now.
             var base = d.temperatureAndTintValues(for: d.deviceWhiteBalanceGains)
             if let k = Self.presetKelvin[c.whiteBalance] { base = .init(temperature: k, tint: 0) }
@@ -711,6 +754,11 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         }
         s.zoomRatio = Float(d.videoZoomFactor * d.displayVideoZoomFactorMultiplier)
         s.controls = controls
+        let tt = d.temperatureAndTintValues(for: d.deviceWhiteBalanceGains)
+        if tt.temperature.isFinite { s.kelvin = Int(tt.temperature.rounded()) }
+        if tt.tint.isFinite { s.tintValue = (tt.tint * 10).rounded() / 10 }
+        s.portraitEffectActive = d.isPortraitEffectActive
+        s.studioLightActive = d.isStudioLightActive
         output?.cameraState(s)
     }
 

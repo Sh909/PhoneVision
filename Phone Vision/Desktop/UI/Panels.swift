@@ -234,21 +234,76 @@ struct CameraPanel: View {
             }
             }
             Card(title: "Balance de blancos") {
-                Picker("Modo", selection: binding(\.whiteBalance)) {
+                Picker("Modo", selection: Binding(get: { c.whiteBalance }, set: { wb in
+                    var n = client.camera.controls
+                    // Manual starts from what the camera is using now, so the picture does not jump.
+                    if wb == .manual && n.whiteBalance != .manual, let live = client.camera.live, live.kelvin > 0 {
+                        n.wbKelvin = live.kelvin
+                        n.wbTint = live.tintValue
+                    }
+                    n.whiteBalance = wb
+                    client.setControls(n)
+                })) {
                     ForEach(k.whiteBalances.isEmpty ? [WhiteBalance.auto] : k.whiteBalances, id: \.self) { Text(wbName($0)).tag($0) }
                 }
-                if k.awbLock && c.whiteBalance == .auto { Toggle("Bloquear balance de blancos", isOn: binding(\.awbLock)) }
-                if k.colorGains {
-                    LabeledSlider(title: "Calidez", value: binding(\.warmth), range: -1...1, format: { String(format: "%+.2f", $0) })
-                    LabeledSlider(title: "Matiz", value: binding(\.tint), range: -1...1, format: { String(format: "%+.2f", $0) })
-                    Button("Restablecer color") { var n = c; n.warmth = 0; n.tint = 0; client.setControls(n) }.controlSize(.small)
+                if c.whiteBalance == .manual {
+                    LabeledSlider(title: "Temperatura", value: Binding(get: { Float(c.wbKelvin) }, set: { v in
+                        var n = client.camera.controls; n.wbKelvin = Int(v); client.setControls(n)
+                    }), range: 2000...10000, step: 50, format: { "\(Int($0)) K" })
+                    LabeledSlider(title: "Tinte", value: binding(\.wbTint), range: -150...150, step: 1,
+                                  format: { String(format: "%+.0f", $0) })
+                    Text("Valores de la luz de la escena: menos Kelvin = imagen más fría; tinte + = más magenta.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    if k.awbLock && c.whiteBalance == .auto { Toggle("Bloquear balance de blancos", isOn: binding(\.awbLock)) }
+                    if let live = client.camera.live, live.kelvin > 0 {
+                        Text("Ahora: \(live.kelvin) K, tinte \(String(format: "%+.0f", live.tintValue))")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    if k.colorGains {
+                        LabeledSlider(title: "Calidez", value: binding(\.warmth), range: -1...1, format: { String(format: "%+.2f", $0) })
+                        LabeledSlider(title: "Matiz", value: binding(\.tint), range: -1...1, format: { String(format: "%+.2f", $0) })
+                        Button("Restablecer color") { var n = c; n.warmth = 0; n.tint = 0; client.setControls(n) }.controlSize(.small)
+                    }
                 }
             }
-            if k.torch || k.ois || k.eis {
+            if k.stabilizationModes.count > 1 {
+                Card(title: "Estabilización") {
+                    Picker("Modo", selection: Binding(get: { c.stabilization }, set: { m in
+                        var n = client.camera.controls; n.stabilization = m; n.eis = m != .off; client.setControls(n)
+                    })) {
+                        ForEach(k.stabilizationModes, id: \.self) { Text(stabName($0)).tag($0) }
+                    }
+                    Text(c.stabilization == .off ? "Sin recorte ni retraso añadido."
+                         : (c.stabilization == .lowLatency ? "Estabiliza con el mínimo retraso: la mejor para transmitir."
+                            : "Recorta la imagen y añade retraso; mejor para grabar que para transmitir."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if k.smoothFocus || k.faceDriven || k.videoHdr || k.lowLightBoost {
+                Card(title: "Imagen para video") {
+                    if k.smoothFocus { Toggle("Enfoque suave (sin saltos)", isOn: binding(\.smoothFocus)) }
+                    if k.faceDriven { Toggle("Enfoque y exposición en caras", isOn: binding(\.faceDriven)) }
+                    if k.videoHdr { Toggle("Video HDR (más rango en luces y sombras)", isOn: binding(\.videoHdr)) }
+                    if k.lowLightBoost { Toggle("Realce con poca luz", isOn: binding(\.lowLightBoost)) }
+                }
+            }
+            Card(title: "Desenfoque de fondo") {
+                let active = client.camera.live?.portraitEffectActive ?? false
+                Label(active ? "Activado" : "Desactivado", systemImage: active ? "person.crop.rectangle.fill" : "person.crop.rectangle")
+                    .foregroundStyle(active ? .green : .secondary)
+                if client.camera.live?.studioLightActive == true {
+                    Label("Luz de estudio activada", systemImage: "light.max").font(.callout)
+                }
+                Text(k.portraitEffect
+                     ? "Se activa o desactiva en el iPhone: en PhoneVision, «Desenfoque de fondo y efectos de video…» (o Centro de control → Efectos de video). iOS no permite cambiarlo desde otra app ni desde la Mac."
+                     : "Esta lente o formato no admite desenfoque de fondo. Suele estar disponible con la cámara frontal a 1080p o menos.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if k.torch || k.ois {
                 Card(title: "Otros") {
                     if k.torch { Toggle("Linterna", isOn: binding(\.torch)) }
                     if k.ois { Toggle("Estabilización óptica (OIS)", isOn: binding(\.ois)) }
-                    if k.eis { Toggle("Estabilización electrónica (EIS)", isOn: binding(\.eis)) }
                 }
             }
             if let live = client.camera.live {
@@ -271,6 +326,17 @@ struct CameraPanel: View {
         return s >= 0.5 ? String(format: "%.1f s", s) : "1/\(Int((1 / s).rounded())) s"
     }
 
+    private func stabName(_ m: Stabilization) -> String {
+        switch m {
+        case .off: return "Apagada"
+        case .standard: return "Estándar"
+        case .cinematic: return "Cinematográfica"
+        case .cinematicExtended: return "Cinematográfica extendida"
+        case .cinematicExtendedEnhanced: return "Extendida mejorada"
+        case .lowLatency: return "Baja latencia"
+        }
+    }
+
     private func wbName(_ w: WhiteBalance) -> String {
         switch w {
         case .auto: return "Automático"
@@ -281,6 +347,7 @@ struct CameraPanel: View {
         case .shade: return "Sombra"
         case .twilight: return "Crepúsculo"
         case .warmFluorescent: return "Fluorescente cálida"
+        case .manual: return "Manual (Kelvin)"
         }
     }
 
