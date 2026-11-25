@@ -95,13 +95,19 @@ extensión, macOS pide aprobarla otra vez.
   grabación MP4 con H.264 + AAC sin recodificar, foto transferida, reconexión automática y webcam
   virtual leída desde otra app (1080p, 30 fps, colores exactos y «Sin señal»).
 - **Mac ↔ iPhone 15 real**: por cable (usbmuxd), 30 fps con las 4 cámaras y sus controles. Por
-  Wi-Fi con PIN, **imagen real a 1080p30 con ~50 ms** de latencia total, y la webcam virtual
-  recibiendo los fotogramas.
+  Wi-Fi (25/11):
+  - **imagen real a 1080p30 con ~50 ms** de latencia total (iPhone 45 ms, red 4 ms), sin descartes;
+  - **foto** de 4224×2376 transferida, con la orientación EXIF correcta;
+  - **grabación en la Mac** sin recodificar: MP4 1080p30, 5,0 s, con la indicación de giro;
+  - **webcam virtual** a 30 fps con la imagen real;
+  - **rotación en vivo**: al poner el iPhone horizontal pasó de 90° a 0° sin cortar el video, y la
+    imagen se vio derecha.
 
 ## Pendiente / limitaciones
 
-- Falta probar con la cámara real: girar el iPhone, fotos, grabación en el iPhone, el cable con
-  imagen real y la webcam en FaceTime, Zoom u OBS. El formato 720p de la webcam no quedó comprobado.
+- Falta probar con la cámara real: la grabación en el iPhone (con «Transferir»), el cable con
+  imagen real, el audio del micrófono y la webcam dentro de FaceTime, Zoom u OBS. El formato 720p
+  de la webcam no quedó comprobado.
 - **El modo de baja latencia del codificador de VideoToolbox está apagado.** En el iPhone 15 con
   iOS 27 dejaba la cámara en negro para todas las apps hasta reiniciar (ver `ESTADO.md`). Sin él, la
   latencia es la misma.

@@ -14,7 +14,7 @@
 | iPhone → Mac por cable (usbmuxd) | ✅ iPhone 15 real: 30 fps, 16–50 ms, rotación correcta |
 | Mac: vista previa, controles, fotos, grabación MP4/MOV, audio, transferencias | ✅ Probado con el patrón del simulador |
 | Webcam virtual «PhoneVision Camera» | ✅ Instalada y aprobada. 1080p a 30 fps con los colores exactos y «Sin señal». 720p sin confirmar |
-| Rotación en vivo (girar el iPhone) | ✅ Programada. Con el iPhone vertical manda 90°. Falta verla con imagen real |
+| Rotación en vivo (girar el iPhone) | ✅ iPhone 15 real: 90° → 0° al ponerlo horizontal, sin cortar el video, y la imagen derecha |
 | **Cámara real del iPhone 15** | ✅ Resuelto el 25/11: 1080p30 por Wi-Fi con ~50 ms (ver abajo) |
 
 ## Resuelto: la cámara del iPhone 15 salía negra
@@ -37,9 +37,9 @@ Pruebas del 25/11 (iPhone 15, iOS 27.3, por Wi-Fi), en una sola sesión de cáma
 encender para pruebas con `PV_LOWLATENCY=1`. No mejora la latencia: con él y sin él se miden
 ~45 ms en el teléfono.
 
-Falta probar con la cámara real: la rotación en vivo al girar el iPhone, la conexión por cable
-(ese día el iPhone estaba unido a la Mac solo por la red), las fotos, la grabación en el teléfono
-y FaceTime/Zoom con la imagen real.
+Probado con la cámara real el 25/11 (por Wi-Fi): 1080p30 a ~50 ms, foto de 4224×2376,
+grabación MP4 en la Mac, webcam virtual a 30 fps y rotación en vivo. Falta: la grabación en el
+iPhone, el cable con imagen real, el audio y FaceTime, Zoom u OBS.
 
 Interruptores de diagnóstico del iPhone (variables de entorno): `PV_DIAG_NOENCODER`,
 `PV_LOWLATENCY`, `PV_DIAG_NOPHOTO`, `PV_DIAG_PRESET`, `PV_DIAG_NOCONTROLS`,
