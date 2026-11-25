@@ -244,13 +244,43 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
 
 ## Para retomar
 
+Estado al cerrar el 25/11: todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
+estudio en directo para iPhone + Mac:
+
+- **Fuentes de video:** cámara del iPhone (USB o Wi-Fi) y cámaras de la Mac (integrada, USB,
+  Continuidad, Vista de escritorio).
+- **Composición:** imagen en imagen, **escenas** (⌘1…⌘9, corte o fundido), **lienzo fijo**
+  (1920×1080, 1080×1920, 1280×720; encajar, rellenar o fondo desenfocado).
+- **Fondo:** desenfocar, color o imagen. La máscara la calcula el iPhone (por defecto), la Mac,
+  o el iPhone con profundidad (lente «Principal»).
+- **Audio:** micrófono del iPhone, de la Mac o ninguno para las grabaciones de la Mac.
+- **Salidas:** vista previa, webcam virtual «PhoneVision Camera» (probada en FaceTime y OBS 33),
+  grabación en la Mac (copia directa o recodificada) y grabación en el iPhone.
+
+### Pendiente (por orden sugerido)
+
+1. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
+   MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
+2. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
+3. Ideas tipo OBS siguientes: emitir en directo (RTMP a YouTube/Twitch), más fuentes por escena
+   (captura de pantalla, imágenes, texto), micrófono virtual para videollamadas, mezcla de audio.
+4. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
+
+### Cómo probar
+
 ```sh
 cd "/Users/angelf/Documents/Phone Vision"
-open "Phone Vision.xcodeproj"            # destino "My Mac" para la Mac, el iPhone para el teléfono
-Tests/Protocol/run.sh                      # protocolo y emparejamiento
+open "Phone Vision.xcodeproj"              # destino "My Mac" para la Mac, el iPhone para el teléfono
+Tests/Protocol/run.sh                       # protocolo, emparejamiento y geometría del lienzo
+Tests/UI/run.sh                             # arrastra los sliders de la pestaña visible (PVUI_PID=<pid>)
+Tests/Media/run.sh vcprobe 30 /tmp/vc       # lee «PhoneVision Camera» como Zoom/OBS
+Tests/Media/run.sh audioprobe|sync|vidcheck|fdiff <archivo.mp4>
 # Mac con webcam virtual: compilar y copiar a /Applications (macOS solo usa extensiones desde ahí)
 ```
 
-Con el simulador (sin tocar la cámara real) se prueba todo con el patrón: abre la app en el
-«iPhone 17» del simulador y en la Mac conecta a `127.0.0.1:47800`
-(`PHONEVISION_CONNECT_TCP=127.0.0.1:47800`).
+- **Simulador** (sin tocar la cámara real): abre la app en el «iPhone 17» del simulador y en la Mac
+  `PHONEVISION_CONNECT_TCP=127.0.0.1:47800`; `-PV_DIAG_ROTATION 90` simula el iPhone en vertical.
+  Ojo: el simulador comparte reloj con la Mac, así que no sirve para probar relojes (usa el iPhone).
+- **Antes de probar en la Mac:** cierra otras ventanas de PhoneVision (por ejemplo la de Xcode);
+  comparten ajustes y la sesión con el iPhone.
+- **iPhone 15:** no abrir y cerrar su cámara en bucle (falla); una sesión por prueba.
