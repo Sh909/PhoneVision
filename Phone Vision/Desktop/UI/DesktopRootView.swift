@@ -54,7 +54,7 @@ struct DesktopRootView: View {
             DeviceSidebar(model: model, client: model.client)
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
         } detail: {
-            PreviewArea(client: client, assists: model.assists)
+            PreviewArea(client: client, assists: model.assists, background: model.background)
                 .inspector(isPresented: $showInspector) {
                     VStack(spacing: 0) {
                         InspectorTabBar(selection: $tab)
@@ -64,7 +64,7 @@ struct DesktopRootView: View {
                         ScrollView {
                             Group {
                                 switch tab {
-                                case .stream: StreamPanel(client: client)
+                                case .stream: StreamPanel(client: client, background: model.background)
                                 case .camera: CameraPanel(client: client)
                                 case .guides: AssistPanel(assists: model.assists)
                                 case .capture: CapturePanel(client: client)
@@ -265,6 +265,7 @@ struct DeviceRow: View {
 struct PreviewArea: View {
     @ObservedObject var client: PhoneClient
     @ObservedObject var assists: PreviewAssists
+    @ObservedObject var background: BackgroundEffects
     @State private var focusPoint: CGPoint?
     @State private var focusToken = 0
     @State private var showStats = true
@@ -273,7 +274,9 @@ struct PreviewArea: View {
 
     var body: some View {
         ZStack {
-            VideoSurface(pipeline: client.pipeline, rotation: rotation, mirror: assists.mirror) { p, size in tapped(p, size) }
+            // With a background effect the frames arrive already upright (rotation 0); the sensor
+            // rotation is still what maps clicks to the camera.
+            VideoSurface(pipeline: client.pipeline, rotation: background.active ? 0 : rotation, mirror: assists.mirror) { p, size in tapped(p, size) }
             if let s = client.stream {
                 GuidesOverlay(assists: assists, telemetry: client.telemetry, stream: s, rotation: rotation)
             } else {

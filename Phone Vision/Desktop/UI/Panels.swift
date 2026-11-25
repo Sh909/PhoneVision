@@ -24,6 +24,7 @@ struct Card<Content: View>: View {
 
 struct StreamPanel: View {
     @ObservedObject var client: PhoneClient
+    let background: BackgroundEffects
     @State private var draft = StreamConfig()
     @State private var loaded = false
     @State private var presetName = ""
@@ -34,6 +35,7 @@ struct StreamPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            BackgroundCard(fx: background)
             Card(title: "Presets") {
                 ForEach(StreamPreset.builtIns + presets) { p in
                     HStack {
@@ -440,7 +442,7 @@ struct CapturePanel: View {
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large).disabled(client.stream == nil)
             }
-            Card(title: "Grabar en la Mac (sin recodificar)") {
+            Card(title: DesktopModel.shared.background.active ? "Grabar en la Mac (con el fondo)" : "Grabar en la Mac (sin recodificar)") {
                 if let r = cap.pcRecording {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text("● \(elapsed(r.startedAt)) · \(ByteCountFormatter.string(fromByteCount: r.bytes, countStyle: .file))")

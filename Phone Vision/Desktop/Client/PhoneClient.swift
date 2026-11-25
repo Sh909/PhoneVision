@@ -528,8 +528,11 @@ final class PhoneClient: ObservableObject {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = FileReceiver.uniqueTarget(dir, "PV_MAC_\(f.string(from: Date())).\(container.ext)")
         let spec = audio.active ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
+        // Background effect on: record what is shown (processed frames, re-encoded H.264).
+        let reencode = pipeline.background?.isActive == true
         pipeline.recorder = StreamRecorder(url: url, codec: s.codec, container: container,
-                                           rotation: (s.sensorOrientation + userRotation) % 360, audio: spec)
+                                           rotation: (s.sensorOrientation + userRotation) % 360, audio: spec,
+                                           reencode: reencode, bitrate: max(8_000_000, s.bitrateBps))
         capture.pcRecording = PcRecording(url: url, startedAt: Date())
         send(.requestKeyframe) // the file starts without waiting for the next GOP
     }

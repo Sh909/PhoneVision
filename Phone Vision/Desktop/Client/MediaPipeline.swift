@@ -53,6 +53,8 @@ final class MediaPipeline: @unchecked Sendable {
     var vcam: VirtualCameraFeeder?
     /// Focus peaking / zebras / histogram (preview only).
     var analyzer: FrameAnalyzer?
+    /// Background blur / colour / image (preview, virtual webcam and Mac recording).
+    var background: BackgroundProcessor?
 
     var userRotation: Int {
         get { lock.lock(); defer { lock.unlock() }; return userRotationValue }
@@ -180,15 +182,27 @@ final class MediaPipeline: @unchecked Sendable {
         }
     }
 
-    private func display(_ pb: CVPixelBuffer, captureUs: Int64) {
-        let now = monotonicTimeUs()
+    private func display(_ decoded: CVPixelBuffer, captureUs: Int64) {
+        lock.lock()
+        let rotation0 = (stream?.sensorOrientation ?? 0) + userRotationValue
+        let bg = background
+        lock.unlock()
+        // Background effect: the processor returns an upright frame, so no rotation after it.
+        var pb = decoded
+        var rotation = rotation0
+        if let bg, bg.isActive, let processed = bg.process(decoded, rotation: rotation0) {
+            pb = processed
+            rotation = 0
+        }
+        let now = monotonicTimeUs()   // after processing: the latency includes the effect
         lock.lock()
         displayRate.record(now)
         if let local = clock.remoteToLocal(captureUs) { latency.record(Double(now - local) / 1000) }
         latestFrame = pb
         let rx = receiver
-        let rotation = (stream?.sensorOrientation ?? 0) + userRotationValue
+        let rec = recorderRef
         lock.unlock()
+        rec?.writeFrame(pb, captureUs: captureUs)   // only records here in re-encode mode
         vcam?.push(pb, rotation: rotation)
         analyzer?.submit(pb)
         guard let rx, let sb = DisplayBuffers.sampleBuffer(pb) else { return }

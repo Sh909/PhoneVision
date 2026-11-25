@@ -44,15 +44,85 @@ final class StreamRecorder: @unchecked Sendable {
         ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.int64Value ?? 0
     }
 
-    init(url: URL, codec: VideoCodec, container: RecordContainer, rotation: Int, audio: AudioTrackSpec?) {
+    /// Re-encode mode (background effect on): records the processed, upright frames instead of
+    /// remuxing the phone's stream. H.264 with the Mac's hardware encoder.
+    let reencode: Bool
+    private let reencodeBitrate: Int
+    private var pixelReceiver: AVAssetWriterInput.PixelBufferReceiver?
+
+    init(url: URL, codec: VideoCodec, container: RecordContainer, rotation: Int, audio: AudioTrackSpec?,
+         reencode: Bool = false, bitrate: Int = 10_000_000) {
         self.url = url
         self.codec = codec
         self.container = container
         self.rotation = rotation
         audioSpec = audio
+        self.reencode = reencode
+        reencodeBitrate = bitrate
+    }
+
+    /// Re-encode mode: one processed frame (any size, already upright).
+    func writeFrame(_ pb: CVPixelBuffer, captureUs: Int64) {
+        guard reencode else { return }
+        lock.lock(); defer { lock.unlock() }
+        guard failure == nil else { return }
+        if writer == nil {
+            do { try openEncoded(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb)) }
+            catch { failure = error.localizedDescription; return }
+        }
+        guard let writer, let pixelReceiver, writer.status == .writing else {
+            failure = writer?.error?.localizedDescription ?? failure
+            return
+        }
+        if originUs == nil {
+            originUs = captureUs
+            writer.startSession(atSourceTime: .zero)
+        }
+        guard captureUs > lastVideoUs || framesWritten == 0 else { return }
+        let t = CMTime(value: captureUs - originUs!, timescale: 1_000_000)
+        do {
+            if try pixelReceiver.appendImmediately(CVReadOnlyPixelBuffer(unsafeBuffer: pb), with: t) {
+                framesWritten += 1
+                lastVideoUs = captureUs
+            }
+        } catch {
+            failure = writer.error?.localizedDescription ?? error.localizedDescription
+        }
+    }
+
+    private func openEncoded(width: Int, height: Int) throws {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let w = try AVAssetWriter(outputURL: url, fileType: container.fileType)
+        let v = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: reencodeBitrate,
+                AVVideoExpectedSourceFrameRateKey: 30,
+                AVVideoMaxKeyFrameIntervalDurationKey: 1,
+            ] as [String: Any],
+        ])
+        // Frames come in real time; set by key (the property is deprecated, the receiver alone
+        // does not switch the writer to real time).
+        v.setValue(true, forKey: "expectsMediaDataInRealTime")
+        guard w.canAdd(v) else { throw TransportError("El contenedor no admite este video") }
+        let pr = w.inputPixelBufferReceiver(for: v, pixelBufferAttributes: nil)
+        if let spec = audioSpec, let afd = Self.aacFormat(spec) {
+            let a = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: afd)
+            a.setValue(true, forKey: "expectsMediaDataInRealTime")
+            if w.canAdd(a) {
+                audioReceiver = w.inputReceiver(for: a)
+                audioFormat = afd
+            }
+        }
+        do { try w.start() } catch { throw TransportError(w.error?.localizedDescription ?? "No se pudo crear el archivo") }
+        writer = w
+        pixelReceiver = pr
     }
 
     func write(_ packet: VideoPacket) {
+        guard !reencode else { return }
         lock.lock(); defer { lock.unlock() }
         guard failure == nil else { return }
         if let last = lastSequence, packet.sequence != last &+ 1 { waitingForKeyframe = true }
@@ -125,6 +195,7 @@ final class StreamRecorder: @unchecked Sendable {
         let w = writer
         let frames = framesWritten
         videoReceiver?.finish()
+        pixelReceiver?.finish()
         audioReceiver?.finish()
         writer = nil
         lock.unlock()

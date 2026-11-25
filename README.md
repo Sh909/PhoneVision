@@ -60,7 +60,11 @@ Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón 
    - Si el mismo iPhone está por cable y por Wi-Fi, la Mac prefiere el cable y cambia sola al
      conectarlo o desconectarlo.
 3. Panel derecho:
-   - **Video**: presets, resolución, fps, códec, bitrate y audio.
+   - **Video**: **fondo** (desenfocar, color liso —verde croma para OBS, negro, blanco— o una
+     imagen detrás de ti, con intensidad, bordes suaves y calidad Rápida/Equilibrada), presets,
+     resolución, fps, códec, bitrate y audio. El fondo se calcula en la Mac (Vision) con cualquier
+     lente del iPhone y sale en la vista previa, la webcam virtual y la grabación en la Mac (que en
+     ese caso se recodifica en H.264).
    - **Cámara**: lente, zoom, enfoque, exposición, balance de blancos (automático, presets o
      **manual en Kelvin con tinte**), calidez y matiz, **estabilización** (apagada, estándar,
      cinematográfica, extendida o baja latencia, según la lente), **enfoque suave**, enfoque y
@@ -119,9 +123,11 @@ extensión, macOS pide aprobarla otra vez.
 - Probado con la cámara real (25/11): sliders sin saltos con las respuestas reales, grabación 4K
   H.265 en el iPhone a 30 fps (39 Mbps) con audio y «Transferir a la Mac», grabación en la Mac con el
   micrófono real y la cámara frontal. Falta: la webcam dentro de Zoom u OBS.
-- El desenfoque de fondo del sistema (Retrato de iOS) solo existe en la cámara frontal, así que se
-  quitó: la idea es hacer uno propio con la cámara principal. El formato 720p
-  de la webcam no quedó comprobado.
+- El Retrato de iOS solo existe en la cámara frontal, así que se quitó. En su lugar está el **fondo
+  de la Mac** (segmentación de personas de Vision + Core Image): medido aparte, 1080p tarda ~3,5 ms
+  en Rápida y ~9 ms en Equilibrada; 4K, ~8 y ~25 ms. Probado con el patrón del simulador (vista
+  previa derecha, grabación 1080×1920 H.264 + AAC a 30 fps); falta verlo con una persona real.
+  El formato 720p de la webcam no quedó comprobado.
 - **El modo de baja latencia del codificador de VideoToolbox está apagado.** En el iPhone 15 con
   iOS 27 dejaba la cámara en negro para todas las apps hasta reiniciar (ver `ESTADO.md`). Sin él, la
   latencia es la misma.

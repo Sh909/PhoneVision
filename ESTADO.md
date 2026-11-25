@@ -56,6 +56,19 @@ Interruptores de diagnóstico del iPhone (variables de entorno): `PV_DIAG_NOENCO
 - Probado en el iPhone 15 por cable: nivel, Kelvin/tinte, estabilización (modos 0–4: no hay baja
   latencia en ese formato), peaking y cebras. Falta: desenfoque de fondo con la frontal.
 
+## Fondo en la Mac (25/11)
+
+- `Desktop/Media/BackgroundProcessor.swift`: endereza el fotograma, `VNGeneratePersonSegmentationRequest`
+  (Rápida/Equilibrada), suaviza la máscara y mezcla con `CIBlendWithMask` sobre un fondo desenfocado
+  (a 1/4 de tamaño), de color o con una imagen (relleno centrado). Si Vision falla usa la última máscara.
+- `Desktop/Client/BackgroundEffects.swift`: opciones guardadas (`pv.bg.*`); `UI/BackgroundCard.swift`:
+  tarjeta «Fondo» en la pestaña Video con el tiempo medido.
+- `MediaPipeline.display`: con el efecto activo los fotogramas salen derechos (rotación 0) hacia la
+  vista previa, la webcam virtual, el analizador y la grabación. `StreamRecorder` tiene un modo
+  `reencode` (H.264, ≥ 8 Mbps) que se elige al empezar a grabar si el efecto está activo.
+- Medido: 1080p 3,5 ms (Rápida) / 9 ms (Equilibrada); 4K 8 / 25 ms. En la app (Debug) ~20 ms y 30 fps.
+- Falta: probarlo con una persona delante de la cámara real.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.
