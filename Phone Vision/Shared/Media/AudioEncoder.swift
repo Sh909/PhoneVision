@@ -50,7 +50,7 @@ final class AudioEncoder: @unchecked Sendable {
         pcm.frameLength = frames
         guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sampleBuffer, at: 0, frameCount: Int32(frames),
                                                            into: pcm.mutableAudioBufferList) == noErr else { return }
-        let ptsUs = Int64(CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer)) * 1_000_000)
+        let ptsUs = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).safeMicroseconds
         encode(pcm, ptsUs: ptsUs)
     }
 

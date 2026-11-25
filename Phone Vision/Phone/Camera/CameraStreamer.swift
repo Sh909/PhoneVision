@@ -506,13 +506,13 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         c.minFocusDistance = c.manualFocus ? maxDiopters(d) : 0
         c.evStepNumerator = 1
         c.evStepDenominator = 3
-        c.evMin = Int((d.minExposureTargetBias * 3).rounded(.up))
-        c.evMax = Int((d.maxExposureTargetBias * 3).rounded(.down))
+        c.evMin = Int(safe: (d.minExposureTargetBias * 3).rounded(.up))
+        c.evMax = Int(safe: (d.maxExposureTargetBias * 3).rounded(.down))
         c.manualSensor = d.isExposureModeSupported(.custom)
-        c.isoMin = Int(d.activeFormat.minISO)
-        c.isoMax = Int(d.activeFormat.maxISO)
-        c.exposureMinNs = Int64(CMTimeGetSeconds(d.activeFormat.minExposureDuration) * 1e9)
-        c.exposureMaxNs = Int64(CMTimeGetSeconds(d.activeFormat.maxExposureDuration) * 1e9)
+        c.isoMin = Int(safe: d.activeFormat.minISO)
+        c.isoMax = Int(safe: d.activeFormat.maxISO)
+        c.exposureMinNs = d.activeFormat.minExposureDuration.safeNanoseconds
+        c.exposureMaxNs = d.activeFormat.maxExposureDuration.safeNanoseconds
         let customWb = d.isLockingWhiteBalanceWithCustomDeviceGainsSupported
         c.whiteBalances = customWb ? WhiteBalance.allCases : [.auto]
         c.aeLock = d.isExposureModeSupported(.locked)
@@ -613,7 +613,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         switch c.exposureMode {
         case .auto:
             let bias = min(max(Float(c.evIndex) / 3, d.minExposureTargetBias), d.maxExposureTargetBias)
-            c.evIndex = Int((bias * 3).rounded())
+            c.evIndex = Int(safe: (bias * 3).rounded())
             if c.aeLock && d.isExposureModeSupported(.locked) {
                 d.exposureMode = .locked
             } else if d.isExposureModeSupported(.continuousAutoExposure) {
@@ -626,11 +626,11 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
                 let f = d.activeFormat
                 let iso = c.iso > 0 ? Float(c.iso) : d.iso
                 let clampedIso = min(max(iso, f.minISO), f.maxISO)
-                let ns = c.exposureTimeNs > 0 ? c.exposureTimeNs : Int64(CMTimeGetSeconds(d.exposureDuration) * 1e9)
-                let minNs = Int64(CMTimeGetSeconds(f.minExposureDuration) * 1e9)
-                let maxNs = Int64(CMTimeGetSeconds(f.maxExposureDuration) * 1e9)
+                let ns = c.exposureTimeNs > 0 ? c.exposureTimeNs : d.exposureDuration.safeNanoseconds
+                let minNs = f.minExposureDuration.safeNanoseconds
+                let maxNs = f.maxExposureDuration.safeNanoseconds
                 let clampedNs = min(max(ns, minNs), maxNs)
-                c.iso = Int(clampedIso)
+                c.iso = Int(safe: clampedIso)
                 c.exposureTimeNs = clampedNs
                 d.setExposureModeCustom(duration: CMTime(value: clampedNs, timescale: 1_000_000_000), iso: clampedIso, completionHandler: nil)
             } else {
@@ -712,7 +712,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             c.awbLock = false
         } else if needsCustom {
             // Base: the preset temperature, or what auto white balance is using right now.
-            var base = d.temperatureAndTintValues(for: d.deviceWhiteBalanceGains)
+            var base = Self.currentTemperatureAndTint(d) ?? .init(temperature: 5500, tint: 0)
             if let k = Self.presetKelvin[c.whiteBalance] { base = .init(temperature: k, tint: 0) }
             // Telling the camera the light is bluer makes the picture warmer (and vice versa).
             let target = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(
@@ -740,6 +740,15 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         g.greenGain = min(max(g.greenGain, 1), maxGain)
         g.blueGain = min(max(g.blueGain, 1), maxGain)
         return g
+    }
+
+    /// White balance the camera uses now, or nil while its gains are out of range (they are for a
+    /// moment when the format changes, and AVFoundation raises an exception for them).
+    static func currentTemperatureAndTint(_ d: AVCaptureDevice) -> AVCaptureDevice.WhiteBalanceTemperatureAndTintValues? {
+        let g = d.deviceWhiteBalanceGains
+        let maxGain = d.maxWhiteBalanceGain
+        for v in [g.redGain, g.greenGain, g.blueGain] where !(v.isFinite && v >= 1 && v <= maxGain) { return nil }
+        return d.temperatureAndTintValues(for: g)
     }
 
     private func setTorch(_ on: Bool) {
@@ -793,8 +802,8 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         }
         guard let d = device, active != nil else { return }
         var s = CameraState()
-        s.iso = Int(d.iso)
-        s.exposureTimeNs = Int64(CMTimeGetSeconds(d.exposureDuration) * 1e9)
+        s.iso = Int(safe: d.iso)
+        s.exposureTimeNs = d.exposureDuration.safeNanoseconds
         s.focusDistance = (1 - d.lensPosition) * maxDiopters(d)
         switch d.focusMode {
         case .continuousAutoFocus: s.afState = d.isAdjustingFocus ? AfState.passiveScan : AfState.passiveFocused
@@ -804,9 +813,10 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         }
         s.zoomRatio = Float(d.videoZoomFactor * d.displayVideoZoomFactorMultiplier)
         s.controls = controls
-        let tt = d.temperatureAndTintValues(for: d.deviceWhiteBalanceGains)
-        if tt.temperature.isFinite { s.kelvin = Int(tt.temperature.rounded()) }
-        if tt.tint.isFinite { s.tintValue = (tt.tint * 10).rounded() / 10 }
+        if let tt = Self.currentTemperatureAndTint(d) {
+            if tt.temperature.isFinite { s.kelvin = Int(safe: tt.temperature.rounded()) }
+            if tt.tint.isFinite { s.tintValue = (tt.tint * 10).rounded() / 10 }
+        }
         s.portraitEffectActive = d.isPortraitEffectActive
         s.studioLightActive = d.isStudioLightActive
         output?.cameraState(s)

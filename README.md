@@ -64,8 +64,7 @@ Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón 
    - **Cámara**: lente, zoom, enfoque, exposición, balance de blancos (automático, presets o
      **manual en Kelvin con tinte**), calidez y matiz, **estabilización** (apagada, estándar,
      cinematográfica, extendida o baja latencia, según la lente), **enfoque suave**, enfoque y
-     exposición en caras, **video HDR**, **realce con poca luz**, estado del **desenfoque de fondo** y
-     linterna.
+     exposición en caras, **video HDR**, **realce con poca luz** y linterna.
    - **Guías** (como un monitor de cámara; solo en la vista previa, no se graban ni salen por la
      webcam): **guía de proporción** (16:9, 4:3, 1:1, 4:5, 9:16, 2.39:1), **cuadrícula** de tercios,
      **nivel** del horizonte (con el giroscopio del iPhone), **asistencia de enfoque** (focus
@@ -75,10 +74,7 @@ Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón 
    - **Audio**: escuchar, volumen y salida.
 4. **Clic en la imagen** para enfocar y medir la luz en ese punto. Al girar el iPhone, la imagen se
    endereza sola.
-5. **Desenfoque de fondo**: iOS no deja que una app lo active por código. En el iPhone, PhoneVision →
-   *Desenfoque de fondo y efectos de video…* (o Centro de control → Efectos de video); la Mac muestra
-   si está activo. Depende de la lente y el formato (suele ir con la frontal a 1080p o menos).
-6. Atajos: ⌘P foto, ⌘R grabar/parar, ⌘G girar 90°, ⌘K webcam virtual, ⌘D desconectar.
+5. Atajos: ⌘P foto, ⌘R grabar/parar, ⌘G girar 90°, ⌘K webcam virtual, ⌘D desconectar.
 
 Archivos en la Mac: `~/Pictures/PhoneVision` y `~/Movies/PhoneVision` (se pueden cambiar). En el
 iPhone: app Fotos y *Archivos → En mi iPhone → PhoneVision*.
@@ -120,8 +116,11 @@ extensión, macOS pide aprobarla otra vez.
 
 ## Pendiente / limitaciones
 
-- Falta probar con la cámara real: la grabación en el iPhone (con «Transferir»), el audio del
-  micrófono, el desenfoque de fondo (con la lente frontal) y la webcam dentro de FaceTime, Zoom u OBS. El formato 720p
+- Probado con la cámara real (25/11): sliders sin saltos con las respuestas reales, grabación 4K
+  H.265 en el iPhone a 30 fps (39 Mbps) con audio y «Transferir a la Mac», grabación en la Mac con el
+  micrófono real y la cámara frontal. Falta: la webcam dentro de Zoom u OBS.
+- El desenfoque de fondo del sistema (Retrato de iOS) solo existe en la cámara frontal, así que se
+  quitó: la idea es hacer uno propio con la cámara principal. El formato 720p
   de la webcam no quedó comprobado.
 - **El modo de baja latencia del codificador de VideoToolbox está apagado.** En el iPhone 15 con
   iOS 27 dejaba la cámara en negro para todas las apps hasta reiniciar (ver `ESTADO.md`). Sin él, la

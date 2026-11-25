@@ -1,4 +1,5 @@
 import Foundation
+import CoreMedia
 
 /// Wire-level constants of the PhoneVision protocol (iPhone ↔ Mac).
 enum WireProtocol {
@@ -24,6 +25,28 @@ enum FrameType: UInt8 {
 /// for capture timestamps, so packet times and Ping/Pong times share the same base.
 @inline(__always) func monotonicTimeUs() -> Int64 {
     Int64(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1000)
+}
+
+// MARK: - Safe numeric conversions
+// Camera values (times, ISO, temperatures) can be invalid/NaN for a moment, e.g. while the
+// capture format changes; Int(NaN) traps. These return 0 instead.
+
+extension CMTime {
+    var safeMicroseconds: Int64 { isNumeric ? Int64(clamping: CMTimeGetSeconds(self) * 1_000_000) : 0 }
+    var safeNanoseconds: Int64 { isNumeric ? Int64(clamping: CMTimeGetSeconds(self) * 1_000_000_000) : 0 }
+}
+
+extension Int64 {
+    init<F: BinaryFloatingPoint>(clamping v: F) {
+        if !v.isFinite { self = 0 }
+        else if v >= F(Int64.max) { self = .max }
+        else if v <= F(Int64.min) { self = .min }
+        else { self = Int64(v) }
+    }
+}
+
+extension Int {
+    init<F: BinaryFloatingPoint>(safe v: F) { self = Int(Int64(clamping: v)) }
 }
 
 // MARK: - Big-endian helpers

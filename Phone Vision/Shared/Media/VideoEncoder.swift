@@ -110,7 +110,7 @@ final class VideoEncoder: @unchecked Sendable {
         lock.unlock()
         guard let source = scaled(pixelBuffer) else { return }
         let props: CFDictionary? = key ? [kVTEncodeFrameOptionKey_ForceKeyFrame: kCFBooleanTrue!] as CFDictionary : nil
-        let captureUs = Int64(CMTimeGetSeconds(captureTime) * 1_000_000)
+        let captureUs = captureTime.safeMicroseconds
         let status = VTCompressionSessionEncodeFrame(s, imageBuffer: source, presentationTimeStamp: captureTime, duration: .invalid,
                                                      frameProperties: props, infoFlagsOut: nil) { [weak self] status, _, sb in
             guard let self, status == noErr, let sb else { return }
@@ -155,7 +155,7 @@ final class VideoEncoder: @unchecked Sendable {
         checkOverload(latencyUs: now - captureUs, now: now, measuredFps: measured)
         let pts = CMSampleBufferGetPresentationTimeStamp(sb)
         output(VideoPacket(flags: keyframe ? VideoPacket.flagKeyframe : 0, sequence: seq,
-                           ptsUs: Int64(CMTimeGetSeconds(pts) * 1_000_000), captureTimeUs: captureUs,
+                           ptsUs: pts.safeMicroseconds, captureTimeUs: captureUs,
                            sendTimeUs: now, data: data))
     }
 

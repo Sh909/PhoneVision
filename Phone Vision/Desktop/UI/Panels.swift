@@ -172,7 +172,7 @@ struct CameraPanel: View {
                     if id != caps.activeCameraId { client.selectCamera(id) }
                 })) {
                     ForEach(caps.cameras) { cam in
-                        Text(cam.focal35mm > 0 ? "\(cam.name) (\(Int(cam.focal35mm.rounded())) mm)" : cam.name).tag(cam.id)
+                        Text(cam.focal35mm > 0 ? "\(cam.name) (\(Int(safe: cam.focal35mm.rounded())) mm)" : cam.name).tag(cam.id)
                     }
                 }
                 if k.zoomMax > k.zoomMin {
@@ -287,18 +287,6 @@ struct CameraPanel: View {
                     if k.lowLightBoost { Toggle("Realce con poca luz", isOn: binding(\.lowLightBoost)) }
                 }
             }
-            Card(title: "Desenfoque de fondo") {
-                let active = client.camera.live?.portraitEffectActive ?? false
-                Label(active ? "Activado" : "Desactivado", systemImage: active ? "person.crop.rectangle.fill" : "person.crop.rectangle")
-                    .foregroundStyle(active ? .green : .secondary)
-                if client.camera.live?.studioLightActive == true {
-                    Label("Luz de estudio activada", systemImage: "light.max").font(.callout)
-                }
-                Text(k.portraitEffect
-                     ? "Se activa o desactiva en el iPhone: en PhoneVision, «Desenfoque de fondo y efectos de video…» (o Centro de control → Efectos de video). iOS no permite cambiarlo desde otra app ni desde la Mac."
-                     : "Esta lente o formato no admite desenfoque de fondo. Suele estar disponible con la cámara frontal a 1080p o menos.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             if k.torch || k.ois {
                 Card(title: "Otros") {
                     if k.torch { Toggle("Linterna", isOn: binding(\.torch)) }
@@ -318,13 +306,13 @@ struct CameraPanel: View {
     }
 
     private func zoomLabel(_ z: Float) -> String {
-        z < 1 ? String(format: "%.1fx", z) : (abs(z - z.rounded()) < 0.05 ? "\(Int(z.rounded()))x" : String(format: "%.1fx", z))
+        z < 1 ? String(format: "%.1fx", z) : (abs(z - z.rounded()) < 0.05 ? "\(Int(safe: z.rounded()))x" : String(format: "%.1fx", z))
     }
 
     private func shutter(_ ns: Int64) -> String {
         guard ns > 0 else { return "–" }
         let s = Double(ns) / 1e9
-        return s >= 0.5 ? String(format: "%.1f s", s) : "1/\(Int((1 / s).rounded())) s"
+        return s >= 0.5 ? String(format: "%.1f s", s) : "1/\(Int(safe: (1 / s).rounded())) s"
     }
 
     private func stabName(_ m: Stabilization) -> String {
