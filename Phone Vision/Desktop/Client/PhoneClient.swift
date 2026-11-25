@@ -291,6 +291,11 @@ final class PhoneClient: ObservableObject {
         phase = .connected
         error = nil
         notice = nil
+        // This iPhone's own lens (the saved config may hold another phone's camera id).
+        if let id = phoneId, let lens = settings.lens(for: id), lens != config.cameraId {
+            config.cameraId = lens
+            settings.streamConfig = config
+        }
         c.sendControl(.startStream(StartStream(config: config)))
         tickTimer?.invalidate()
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -443,10 +448,10 @@ final class PhoneClient: ObservableObject {
             let same = camera.capabilities?.activeCameraId == caps.activeCameraId
             camera.capabilities = caps
             if !same { camera.controls = CameraControls() }
-            // A remembered lens this phone does not have (another phone, the Simulator's pattern…): forget it.
-            if !config.cameraId.isEmpty && !caps.cameras.contains(where: { $0.id == config.cameraId }) {
-                config.cameraId = ""
-                settings.streamConfig = config
+            // The lens actually in use on this phone is remembered for it. A lens this phone does not
+            // have (another phone, the Simulator) is not erased: the phone just uses its default.
+            if let id = phoneId, !caps.activeCameraId.isEmpty, caps.activeCameraId == config.cameraId {
+                settings.setLens(caps.activeCameraId, for: id)
             }
             // Diagnostics: PHONEVISION_LENS=<part of the lens name> picks that camera once.
             if let want = ProcessInfo.processInfo.environment["PHONEVISION_LENS"], !lensChosen,
@@ -500,6 +505,7 @@ final class PhoneClient: ObservableObject {
         guard id != camera.capabilities?.activeCameraId else { return }
         var c = config
         c.cameraId = id
+        if let phone = phoneId { settings.setLens(id, for: phone) }
         updateConfig(c)
     }
 

@@ -144,6 +144,18 @@ final class DesktopSettings {
         set { d.set(newValue, forKey: "pv.listen") }
     }
 
+    /// Last lens chosen on each iPhone (by its device id), so another phone or the Simulator
+    /// does not make one forget its lens.
+    func lens(for phoneId: String) -> String? {
+        (d.dictionary(forKey: "pv.lensByPhone") as? [String: String])?[phoneId]
+    }
+
+    func setLens(_ cameraId: String, for phoneId: String) {
+        var all = d.dictionary(forKey: "pv.lensByPhone") as? [String: String] ?? [:]
+        all[phoneId] = cameraId
+        d.set(all, forKey: "pv.lensByPhone")
+    }
+
     var lastManualHost: String {
         get { d.string(forKey: "pv.manualHost") ?? "" }
         set { d.set(newValue, forKey: "pv.manualHost") }

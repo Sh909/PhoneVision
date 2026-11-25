@@ -74,7 +74,12 @@ struct StreamPanel: View {
                 Toggle("Audio del micrófono del iPhone", isOn: $draft.audio)
                 HStack {
                     Spacer()
-                    Button("Aplicar") { client.updateConfig(draft) }.keyboardShortcut(.return, modifiers: .command)
+                    Button("Aplicar") {
+                        // The lens is chosen in the Cámara tab: never send back the one this draft was loaded with.
+                        var c = draft
+                        c.cameraId = client.config.cameraId
+                        client.updateConfig(c)
+                    }.keyboardShortcut(.return, modifiers: .command)
                         .buttonStyle(.borderedProminent)
                 }
             }

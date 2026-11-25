@@ -111,6 +111,14 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
 - Medido después (dual, 1080p): iPhone 59–60 ms de latencia total; iPhone + prof. ~76 ms; Mac ~78 ms.
   La profundidad añade ~13 ms dentro del propio sistema de cámara del iPhone (latencia del
   teléfono 49 → 62 ms), no en nuestro proceso.
+- **Arreglado (25/11): fps y lente.**
+  - Con preset de sesión (1080p y menos, hasta 30 fps) el iPhone no aplicaba los fps pedidos y
+    transmitía a 30 aunque se pidieran 24 o 15. Ahora fija también la duración del fotograma.
+    Probado: 24 fps reales con «Principal fija» y con «Principal», y vuelta a 30.
+  - La lente se recuerda **por iPhone** (`pv.lensByPhone`, por id del dispositivo) y ya no se borra al
+    conectar otro teléfono o el simulador. Probado: iPhone «Principal» → simulador → iPhone sigue en
+    «Principal».
+  - «Aplicar» en la pestaña Video ya no devuelve la lente con la que se abrió el panel.
 - Si la lente no tiene profundidad, el iPhone avisa y la tarjeta muestra «La profundidad necesita la
   lente «Principal» (cámara doble)».
 

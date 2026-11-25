@@ -271,6 +271,18 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             session.commitConfiguration()
             throw CameraError(code: .cameraUnavailable, message: "No se pudo configurar la cámara: \(error.localizedDescription)")
         } }
+        if diagPreset {
+            // A session preset picks the size but leaves the camera at its default 30 fps: set the
+            // requested rate too, or 24 / 15 fps would silently stream at 30.
+            let target = Double(actualFps)
+            if d.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= target && target <= $0.maxFrameRate }),
+               (try? d.lockForConfiguration()) != nil {
+                let frame = CMTime(value: 1, timescale: CMTimeScale(actualFps))
+                d.activeVideoMinFrameDuration = frame
+                d.activeVideoMaxFrameDuration = frame
+                d.unlockForConfiguration()
+            }
+        }
         if let conn = videoOutput.connection(with: .video) {
             if conn.isVideoRotationAngleSupported(0) { conn.videoRotationAngle = 0 }
             if conn.isVideoMirroringSupported { conn.automaticallyAdjustsVideoMirroring = false; conn.isVideoMirrored = false }
