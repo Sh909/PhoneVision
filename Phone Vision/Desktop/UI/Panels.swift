@@ -35,6 +35,7 @@ struct StreamPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            PipCard(client: client)
             BackgroundCard(fx: background)
             Card(title: "Presets") {
                 ForEach(StreamPreset.builtIns + presets) { p in

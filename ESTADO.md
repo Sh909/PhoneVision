@@ -137,6 +137,21 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
   grabación 1920×1080 H.264 a 30 fps; vuelta al iPhone. Sin probar: la webcam virtual con esta fuente
   y webcams USB.
 
+## Imagen en imagen (25/11)
+
+- *Video → Imagen en imagen*: el iPhone y una cámara de la Mac a la vez; una a pantalla completa y la
+  otra en una ventana (esquina, tamaño 15–50 %, esquinas redondeadas con borde claro). «Principal»
+  y el botón ⇄ intercambian las dos. Ajustes guardados en `pv.pip`.
+- `PipCompositor` (Core Image, GPU): la fuente secundaria solo guarda su último fotograma; la
+  principal compone y la salida es siempre derecha, igual en vista previa, webcam virtual, análisis y
+  grabación (recodificada). Una ventana sin fotograma nuevo en 1 s no se dibuja.
+- La barra lateral abre/cierra la cámara de la Mac («Usar» / «Cerrar la cámara de la Mac»).
+- Probado con el patrón del simulador girado 90° + la cámara del MacBook Air: Mac principal con el
+  iPhone vertical en la ventana, intercambio, cambio de esquina y grabación 1080×1920 H.264 con audio.
+- **24 fps otra vez:** otra ventana de PhoneVision abierta a la vez (p. ej. desde Xcode) guardaba su
+  configuración completa al reconectar y pisaba los 30 fps. Ahora al reconectar solo se guarda la
+  lente; la configuración completa solo con «Aplicar» o un preset. Restaurado a 30 fps.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.

@@ -44,7 +44,7 @@ final class DesktopModel: ObservableObject {
         client.pipeline.analyzer = assists.analyzer
         client.pipeline.background = background.processor
         macCameras.client = client
-        client.$videoSource.sink { [weak self] s in self?.background.macSourceActive = s != .phone }.store(in: &bag)
+        client.$mainIsMac.sink { [weak self] mac in self?.background.macSourceActive = mac }.store(in: &bag)
         background.onAuxRequest = { [weak self] r in self?.client.auxRequest = r }
         client.auxRequest = background.auxRequest
         wifi.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)

@@ -66,7 +66,7 @@ final class MacCameras: ObservableObject {
                 switch result {
                 case .success:
                     activeID = d.id
-                    client?.setVideoSource(.mac(id: d.id, name: d.name, width: dims.width, height: dims.height, fps: fps))
+                    client?.macCameraOpened(MacCameraInfo(id: d.id, name: d.name, width: dims.width, height: dims.height, fps: fps))
                 case .failure(let e):
                     error = e.localizedDescription
                 }
@@ -76,7 +76,7 @@ final class MacCameras: ObservableObject {
 
     /// Back to the iPhone's picture; the Mac camera is closed.
     func stop() {
-        client?.setVideoSource(.phone)
+        client?.macCameraClosed()
         activeID = nil
         let capture = capture
         queue.async { capture.stop() }

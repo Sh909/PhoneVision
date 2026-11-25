@@ -156,3 +156,46 @@ private struct ProcessingTime: View {
     }
 }
 #endif
+
+#if os(macOS)
+/// "Imagen en imagen": the iPhone and a Mac camera at once, one of them in a corner window.
+struct PipCard: View {
+    @ObservedObject var client: PhoneClient
+
+    private enum Main: String, CaseIterable, Hashable { case phone = "iPhone", mac = "Mac" }
+
+    var body: some View {
+        Card(title: "Imagen en imagen") {
+            Toggle("Mostrar la otra fuente en una ventana", isOn: Binding(get: { client.pip.enabled }, set: { client.pip.enabled = $0 }))
+            if client.macCamera == nil {
+                Text("Abre una cámara de la Mac en la barra lateral («Usar») para combinarla con el iPhone.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else if client.stream == nil {
+                Text("Conecta el iPhone para verlo junto a la cámara de la Mac.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                Text("Principal")
+                EqualSegments(options: Main.allCases, selection: Binding(
+                    get: { client.mainIsMac ? .mac : .phone },
+                    set: { client.setMain(mac: $0 == .mac) })) { $0.rawValue }
+                    .disabled(client.macCamera == nil)
+                Button { client.setMain(mac: !client.mainIsMac) } label: { Image(systemName: "arrow.left.arrow.right") }
+                    .buttonStyle(.borderless)
+                    .help("Intercambiar la principal y la ventana")
+                    .disabled(client.macCamera == nil)
+            }
+            if client.pip.enabled {
+                HStack(spacing: 10) {
+                    Text("Esquina")
+                    EqualSegments(options: PipCorner.allCases, selection: Binding(
+                        get: { client.pip.corner }, set: { client.pip.corner = $0 })) { $0.symbol }
+                }
+                LabeledSlider(title: "Tamaño", value: Binding(get: { Float(client.pip.size) }, set: { client.pip.size = Double($0) }),
+                              range: 0.15...0.5) { "\(Int(($0 * 100).rounded())) %" }
+                Toggle("Esquinas redondeadas", isOn: Binding(get: { client.pip.rounded }, set: { client.pip.rounded = $0 }))
+            }
+        }
+    }
+}
+#endif

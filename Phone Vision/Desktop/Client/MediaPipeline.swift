@@ -50,6 +50,10 @@ final class MediaPipeline: @unchecked Sendable {
     private var decoderDescription: String?
     private var userRotationValue = 0
     private var macSource = false
+    private var pipSettings = PipSettings()
+    /// Latest frame of the second source (picture in picture), with its rotation and arrival time.
+    private var pipFrame: (buffer: CVPixelBuffer, rotation: Int, us: Int64)?
+    private let compositor = PipCompositor()
     /// Virtual camera sink; frames are pushed upright (sensor + user rotation).
     var vcam: VirtualCameraFeeder?
     /// Focus peaking / zebras / histogram (preview only).
@@ -62,8 +66,19 @@ final class MediaPipeline: @unchecked Sendable {
     var isMacSource: Bool {
         get { lock.lock(); defer { lock.unlock() }; return macSource }
         set {
-            lock.lock(); macSource = newValue; lock.unlock()
+            lock.lock(); macSource = newValue; pipFrame = nil; lock.unlock()
             flushDisplay()
+        }
+    }
+
+    /// Picture in picture: the source that is not the main one goes in a corner window.
+    var pip: PipSettings {
+        get { lock.lock(); defer { lock.unlock() }; return pipSettings }
+        set {
+            lock.lock()
+            pipSettings = newValue
+            if !newValue.enabled { pipFrame = nil }
+            lock.unlock()
         }
     }
 
@@ -203,16 +218,33 @@ final class MediaPipeline: @unchecked Sendable {
 
     private func display(_ decoded: CVPixelBuffer, captureUs: Int64, local: Bool) {
         lock.lock()
-        // Only the active source reaches the screen, the virtual webcam and the recording.
-        guard local == macSource else { lock.unlock(); return }
+        // Only the main source reaches the screen, the virtual webcam and the recording; the
+        // other one is kept for the picture-in-picture window (or ignored).
+        let pipConfig = pipSettings
+        guard local == macSource else {
+            if pipConfig.enabled {
+                pipFrame = (decoded, local ? 0 : (stream?.sensorOrientation ?? 0), monotonicTimeUs())
+            }
+            lock.unlock()
+            return
+        }
         let rotation0 = (local ? 0 : (stream?.sensorOrientation ?? 0)) + userRotationValue
         let bg = background
+        // A window frame older than a second is not drawn (that source stopped).
+        let second = pipFrame.flatMap { monotonicTimeUs() - $0.us < 1_000_000 ? $0 : nil }
         lock.unlock()
         // Background effect: the processor returns an upright frame, so no rotation after it.
         var pb = decoded
         var rotation = rotation0
         if let bg, bg.isActive, let processed = bg.process(decoded, rotation: rotation0, captureUs: captureUs, phoneData: !local) {
             pb = processed
+            rotation = 0
+        }
+        // Picture in picture: always an upright composition while it is on (even before the
+        // second source has a frame), so the preview never has to change its rotation.
+        if pipConfig.enabled, let composed = compositor.compose(main: pb, mainRotation: rotation, pip: second?.buffer,
+                                                                 pipRotation: second?.rotation ?? 0, settings: pipConfig) {
+            pb = composed
             rotation = 0
         }
         let now = monotonicTimeUs()   // after processing: the latency includes the effect

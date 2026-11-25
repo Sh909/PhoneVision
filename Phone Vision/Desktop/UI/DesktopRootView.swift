@@ -193,7 +193,7 @@ struct DeviceSidebar: View {
                               actionTitle: "Usar") { macCameras.use(d) }
                 }
                 if macCameras.activeID != nil {
-                    Button("Volver al iPhone") { macCameras.stop() }
+                    Button("Cerrar la cámara de la Mac") { macCameras.stop() }
                 }
                 if let e = macCameras.error { Text(e).font(.caption).foregroundStyle(.orange) }
             }
@@ -293,7 +293,7 @@ struct PreviewArea: View {
         ZStack {
             // With a background effect the frames arrive already upright (rotation 0); the sensor
             // rotation is still what maps clicks to the camera.
-            VideoSurface(pipeline: client.pipeline, rotation: background.active ? 0 : rotation, mirror: assists.mirror) { p, size in tapped(p, size) }
+            VideoSurface(pipeline: client.pipeline, rotation: background.active || client.pip.enabled ? 0 : rotation, mirror: assists.mirror) { p, size in tapped(p, size) }
             if let s = client.displayStream {
                 GuidesOverlay(assists: assists, telemetry: client.telemetry, stream: s, rotation: rotation)
             } else {

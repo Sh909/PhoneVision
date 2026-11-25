@@ -139,6 +139,11 @@ final class DesktopSettings {
         set { d.set(newValue, forKey: "pv.usbNames") }
     }
 
+    var pip: PipSettings {
+        get { d.data(forKey: "pv.pip").flatMap { try? JSONDecoder().decode(PipSettings.self, from: $0) } ?? PipSettings() }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "pv.pip") }
+    }
+
     var listenAudio: Bool {
         get { d.object(forKey: "pv.listen") as? Bool ?? true }
         set { d.set(newValue, forKey: "pv.listen") }

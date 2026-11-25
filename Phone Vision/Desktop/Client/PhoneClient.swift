@@ -69,6 +69,14 @@ struct AudioUIState: Equatable {
     var error: String?
 }
 
+struct MacCameraInfo: Equatable {
+    let id: String
+    let name: String
+    let width: Int
+    let height: Int
+    let fps: Int
+}
+
 enum VideoSource: Equatable {
     case phone
     case mac(id: String, name: String, width: Int, height: Int, fps: Int)
@@ -85,25 +93,54 @@ final class PhoneClient: ObservableObject {
     @Published private(set) var phoneId: String?
     @Published private(set) var transport: LinkTransport?
     @Published private(set) var stream: StreamStarted?
-    /// What is on screen: the iPhone, or a camera of this Mac.
-    @Published private(set) var videoSource: VideoSource = .phone
+    /// The Mac camera that is open (it can be the main picture or the picture-in-picture window).
+    @Published private(set) var macCamera: MacCameraInfo?
+    /// The Mac camera is the main picture (otherwise the iPhone is).
+    @Published private(set) var mainIsMac = false
+    /// Picture in picture: the other source in a corner window.
+    @Published var pip = PipSettings() {
+        didSet {
+            guard pip != oldValue else { return }
+            settings.pip = pip
+            pipeline.pip = pip
+            if pip.enabled != oldValue.enabled, capture.pcRecording != nil { stopPcRecording(reason: "cambió la composición") }
+        }
+    }
 
-    /// Switches the picture source. A running Mac recording is closed (it would mix both).
-    func setVideoSource(_ source: VideoSource) {
-        guard source != videoSource else { return }
-        if capture.pcRecording != nil { stopPcRecording(reason: "cambió la fuente de video") }
-        videoSource = source
-        pipeline.isMacSource = source != .phone
+    /// What is on screen as the main picture.
+    var videoSource: VideoSource {
+        if mainIsMac, let m = macCamera { return .mac(id: m.id, name: m.name, width: m.width, height: m.height, fps: m.fps) }
+        return .phone
+    }
+
+    /// Both sources are there, so the window has something to show.
+    var pipAvailable: Bool { macCamera != nil && stream != nil }
+
+    func macCameraOpened(_ info: MacCameraInfo) {
+        macCamera = info
+        setMain(mac: true)
         localStatsTimer?.invalidate()
-        localStatsTimer = nil
-        if source != .phone {
-            localStatsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self, tickTimer?.isValid != true else { return } // while tick() runs, it does it
-                    refreshStats()
-                }
+        localStatsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, tickTimer?.isValid != true else { return } // while tick() runs, it does it
+                refreshStats()
             }
         }
+    }
+
+    func macCameraClosed() {
+        setMain(mac: false)
+        macCamera = nil
+        localStatsTimer?.invalidate()
+        localStatsTimer = nil
+    }
+
+    /// Chooses the main picture. A running Mac recording is closed (it would mix both).
+    func setMain(mac: Bool) {
+        guard mac != mainIsMac, !mac || macCamera != nil else { return }
+        if capture.pcRecording != nil { stopPcRecording(reason: "cambió la fuente de video") }
+        mainIsMac = mac
+        pipeline.isMacSource = mac
     }
 
     /// Stream description of what is on screen (for guides, overlays, tap mapping).
@@ -155,6 +192,8 @@ final class PhoneClient: ObservableObject {
         self.trust = trust
         self.settings = settings
         config = settings.streamConfig
+        pip = settings.pip
+        pipeline.pip = pip
         if ProcessInfo.processInfo.environment["PHONEVISION_AUDIO"] == "1" { config.audio = true }
         audio.listening = settings.listenAudio
         pipeline.requestKeyframe = { [weak self] in Task { @MainActor [weak self] in self?.send(.requestKeyframe) } }
@@ -331,7 +370,10 @@ final class PhoneClient: ObservableObject {
         // This iPhone's own lens (the saved config may hold another phone's camera id).
         if let id = phoneId, let lens = settings.lens(for: id), lens != config.cameraId {
             config.cameraId = lens
-            settings.streamConfig = config
+            // Only this field: another PhoneVision window may have saved newer fps/size meanwhile.
+            var saved = settings.streamConfig
+            saved.cameraId = lens
+            settings.streamConfig = saved
         }
         c.sendControl(.startStream(StartStream(config: config)))
         tickTimer?.invalidate()
@@ -584,6 +626,7 @@ final class PhoneClient: ObservableObject {
     func startPcRecording(_ container: RecordContainer) {
         guard pipeline.recorder == nil, videoSource != .phone || stream != nil else { return }
         let mac = videoSource != .phone
+        let composed = pip.enabled
         let s = stream
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd_HHmmss"
@@ -594,9 +637,9 @@ final class PhoneClient: ObservableObject {
         let spec = audio.active && !mac ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
         // Background effect on, or the Mac camera: record what is shown (re-encoded H.264).
         let effect = pipeline.background?.isActive == true
-        let reencode = effect || mac
-        // Processed frames are already upright; raw Mac camera frames only need the user's turn.
-        let rotation = reencode ? (effect ? 0 : userRotation % 360) : ((s?.sensorOrientation ?? 0) + userRotation) % 360
+        let reencode = effect || mac || composed
+        // Processed / composed frames are already upright; raw Mac camera frames only need the user's turn.
+        let rotation = reencode ? (effect || composed ? 0 : userRotation % 360) : ((s?.sensorOrientation ?? 0) + userRotation) % 360
         pipeline.recorder = StreamRecorder(url: url, codec: s?.codec ?? .h264, container: container,
                                            rotation: rotation, audio: spec,
                                            reencode: reencode, bitrate: max(8_000_000, s?.bitrateBps ?? 0))
