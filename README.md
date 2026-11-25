@@ -128,6 +128,10 @@ extensión, macOS pide aprobarla otra vez.
   en Rápida y ~9 ms en Equilibrada; 4K, ~8 y ~25 ms. Probado con el iPhone 15 por cable con una persona:
   desenfoque, verde croma e imagen recortan bien (incluidas las manos), 30 fps, 12–24 ms por
   fotograma y ~65–76 ms de latencia total (+~25 ms). Grabación con fondo: 1080×1920 H.264 + AAC.
+  La máscara la calcula por defecto el **iPhone** sobre la imagen sin comprimir (~20 ms menos de
+  latencia; si no llega, la Mac la calcula). Con la lente «Principal» (cámara doble) la opción
+  «iPhone + prof.» añade la profundidad: quita lo que está detrás de la persona y desenfoca más lo
+  más lejano. Detalles y medidas en `ESTADO.md`.
   El formato 720p de la webcam no quedó comprobado.
 - **El modo de baja latencia del codificador de VideoToolbox está apagado.** En el iPhone 15 con
   iOS 27 dejaba la cámara en negro para todas las apps hasta reiniciar (ver `ESTADO.md`). Sin él, la

@@ -3,6 +3,8 @@ import Foundation
 import AVFoundation
 import CoreImage
 import Vision
+import Accelerate
+import Compression
 
 /// Work shared with the Mac's background effect, done on the phone from the uncompressed
 /// camera frame: the person mask (Vision, Neural Engine) and the dual-camera disparity map.
@@ -77,46 +79,76 @@ final class AuxProcessor: @unchecked Sendable {
 
     // MARK: Disparity
 
+    private var depthFloats: [Float] = []
+    private var depthBytes: [UInt8] = []
+    private var depthScratch = Data()
+
     /// Called on the depth queue. The map stays in sensor orientation (like the video).
+    /// Accelerate only: half floats → floats (vImage), range (vDSP), floats → 8 bits (vImage).
     func submitDepth(_ depth: AVDepthData, timestamp: CMTime) {
         lock.lock()
         let on = request.depth
         lock.unlock()
         guard on else { return }
         let t0 = monotonicTimeUs()
-        let disparity = depth.depthDataType == kCVPixelFormatType_DisparityFloat32 ? depth
-            : depth.converting(toDepthDataType: kCVPixelFormatType_DisparityFloat32)
-        let map = disparity.depthDataMap
+        var d = depth
+        let type = d.depthDataType
+        if type != kCVPixelFormatType_DisparityFloat16 && type != kCVPixelFormatType_DisparityFloat32 {
+            d = d.converting(toDepthDataType: kCVPixelFormatType_DisparityFloat16)
+        }
+        let map = d.depthDataMap
         CVPixelBufferLockBaseAddress(map, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
-        let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
-        let stride = CVPixelBufferGetBytesPerRow(map) / 4
-        guard let base = CVPixelBufferGetBaseAddress(map)?.assumingMemoryBound(to: Float32.self) else { return }
-        // Robust range (ignores holes / infinities), then 0…255 with near = bright.
-        var lo = Float.greatestFiniteMagnitude, hi: Float = 0
-        for y in Swift.stride(from: 0, to: h, by: 2) {
-            for x in Swift.stride(from: 0, to: w, by: 2) {
-                let v = base[y * stride + x]
-                if v.isFinite && v > 0 { lo = min(lo, v); hi = max(hi, v) }
+        let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map), n = w * h
+        guard let base = CVPixelBufferGetBaseAddress(map) else { CVPixelBufferUnlockBaseAddress(map, .readOnly); return }
+        if depthFloats.count != n { depthFloats = [Float](repeating: 0, count: n); depthBytes = [UInt8](repeating: 0, count: n) }
+        var src = vImage_Buffer(data: base, height: vImagePixelCount(h), width: vImagePixelCount(w),
+                                rowBytes: CVPixelBufferGetBytesPerRow(map))
+        depthFloats.withUnsafeMutableBytes { f in
+            var dst = vImage_Buffer(data: f.baseAddress!, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+            if d.depthDataType == kCVPixelFormatType_DisparityFloat16 {
+                vImageConvert_Planar16FtoPlanarF(&src, &dst, vImage_Flags(kvImageNoFlags))
+            } else {
+                vImageCopyBuffer(&src, &dst, 4, vImage_Flags(kvImageNoFlags))
             }
+        }
+        CVPixelBufferUnlockBaseAddress(map, .readOnly)
+        // Filtering is on (no holes); clip anyway so a stray NaN/∞ cannot spoil the range.
+        var lo: Float = 0, hi: Float = 0, clipLo: Float = 1e-4, clipHi: Float = 1e4
+        depthFloats.withUnsafeMutableBufferPointer { f in
+            vDSP_vclip(f.baseAddress!, 1, &clipLo, &clipHi, f.baseAddress!, 1, vDSP_Length(n))
+            vDSP_minv(f.baseAddress!, 1, &lo, vDSP_Length(n))
+            vDSP_maxv(f.baseAddress!, 1, &hi, vDSP_Length(n))
         }
         guard hi > lo else { return }
-        var bytes = [UInt8](repeating: 0, count: w * h)
-        let scale = 255 / (hi - lo)
-        for y in 0..<h {
-            for x in 0..<w {
-                let v = base[y * stride + x]
-                bytes[y * w + x] = v.isFinite && v > 0 ? UInt8(max(0, min(255, (v - lo) * scale))) : 0
+        // lo…hi → 0…255 (near = bright).
+        depthFloats.withUnsafeMutableBytes { f in
+            depthBytes.withUnsafeMutableBytes { b in
+                var fs = vImage_Buffer(data: f.baseAddress!, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+                var bs = vImage_Buffer(data: b.baseAddress!, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w)
+                vImageConvert_PlanarFtoPlanar8(&fs, &bs, hi, lo, vImage_Flags(kvImageNoFlags))
             }
         }
-        guard let compressed = try? (Data(bytes) as NSData).compressed(using: .lzfse) as Data else { return }
+        let t1 = monotonicTimeUs()
+        guard let compressed = Self.compress(depthBytes, scratch: &depthScratch) else { return }
         let us = Int(monotonicTimeUs() - t0)
         send?(AuxFrame(kind: AuxFrame.kindDisparity, captureTimeUs: timestamp.safeMicroseconds, width: w, height: h,
                        rotation: 0, data: compressed, minValue: lo, maxValue: hi, processingUs: us))
-        lock.lock(); depths += 1; let n = depths; lock.unlock()
-        if n % 150 == 1 {
-            Log.info("Aux depth \(w)x\(h) type \(depth.depthDataType) quality \(depth.depthDataQuality.rawValue) range \(lo)…\(hi) \(us / 1000) ms \(compressed.count) B")
+        lock.lock(); depths += 1; let count = depths; lock.unlock()
+        if count % 150 == 1 {
+            Log.info("Aux depth \(w)x\(h) type \(type) convert \(t1 - t0) us total \(us) us \(compressed.count) B")
         }
+    }
+
+    /// LZFSE with the Compression framework's buffer API (no NSData round trip).
+    private static func compress(_ bytes: [UInt8], scratch: inout Data) -> Data? {
+        if scratch.count < bytes.count + 1024 { scratch = Data(count: bytes.count + 1024) }
+        let size = scratch.withUnsafeMutableBytes { dst in
+            bytes.withUnsafeBufferPointer { src in
+                compression_encode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, dst.count,
+                                          src.baseAddress!, src.count, nil, COMPRESSION_LZFSE)
+            }
+        }
+        return size > 0 ? scratch.prefix(size) : nil
     }
 
     // MARK: Helpers

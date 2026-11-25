@@ -38,7 +38,9 @@ final class BackgroundEffects: ObservableObject {
         blurAmount = d.object(forKey: "pv.bg.blur") as? Double ?? 0.6
         quality = SegmentationQuality(rawValue: d.string(forKey: "pv.bg.quality") ?? "") ?? .balanced
         edgeSoftness = d.object(forKey: "pv.bg.edge") as? Double ?? 0.3
-        source = MaskSource(rawValue: d.string(forKey: "pv.bg.source") ?? "") ?? .mac
+        // Default: the iPhone computes the mask (same quality, ~20 ms less latency); the Mac
+        // takes over by itself when no mask arrives.
+        source = MaskSource(rawValue: d.string(forKey: "pv.bg.source") ?? "") ?? .phone
         if let rgb = d.array(forKey: "pv.bg.color") as? [Double], rgb.count == 3 {
             color = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
         } else {

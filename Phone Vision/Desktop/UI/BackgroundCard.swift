@@ -137,7 +137,7 @@ private struct ProcessingTime: View {
             out.append(String(format: "iPhone máscara %@: %.1f ms · %.0f/s · desfase %.0f ms · %.0f KB/s",
                               s.maskSize ?? "?", s.phoneMaskMs ?? 0, s.maskFps, s.maskOffsetMs ?? 0, s.kbps))
         } else {
-            out.append("iPhone: esperando la máscara…")
+            out.append(s.usingMacFallback ? "Sin máscara del iPhone: la calcula la Mac" : "iPhone: esperando la máscara…")
         }
         if fx.source == .phoneDepth {
             if s.depthFps > 0 {

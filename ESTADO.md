@@ -98,8 +98,21 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
   de la silla detrás de los hombros; el desenfoque crece con la distancia (pared muy borrosa,
   silla pegada a la persona poco).
 - Temperatura: de «normal» a «tibio» tras ~10 min con todo activo (cargando al 100 %).
-- Sin probar: qué formatos de 4K admiten profundidad; Wi-Fi con ~1 MB/s extra. La disparidad se
-  convierte con un bucle en la CPU del iPhone (~11 ms): se puede acelerar con Accelerate.
+- Sin probar: qué formatos de 4K admiten profundidad; Wi-Fi con ~0,7 MB/s extra.
+
+### Después de la prueba
+
+- **«iPhone» es la máscara por defecto.** Si no llega máscara del iPhone (simulador, versión
+  antigua, corte) la Mac la calcula sola y la tarjeta lo dice («Sin máscara del iPhone: la calcula
+  la Mac»). Probado con el patrón del simulador.
+- **Profundidad optimizada:** en el iPhone, vImage/vDSP + Compression en vez de bucles: **10,9 → 1,6 ms**
+  por mapa; datos 0,8–1 MB/s → ~0,67 MB/s. En la Mac la distancia de la persona se mide cada 3
+  fotogramas y se suaviza (menos esperas a la GPU y el corte no parpadea): ~10 ms por fotograma.
+- Medido después (dual, 1080p): iPhone 59–60 ms de latencia total; iPhone + prof. ~76 ms; Mac ~78 ms.
+  La profundidad añade ~13 ms dentro del propio sistema de cámara del iPhone (latencia del
+  teléfono 49 → 62 ms), no en nuestro proceso.
+- Si la lente no tiene profundidad, el iPhone avisa y la tarjeta muestra «La profundidad necesita la
+  lente «Principal» (cámara doble)».
 
 ## Cambios importantes de hoy
 

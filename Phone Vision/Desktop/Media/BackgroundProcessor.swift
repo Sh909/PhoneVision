@@ -4,6 +4,7 @@ import CoreImage
 import CoreVideo
 import Vision
 import QuartzCore
+import Compression
 
 /// Background effects in the style of a "broadcast" app, done on the Mac with the iPhone's main
 /// camera: person segmentation (Vision, Neural Engine) + compositing (Core Image, GPU).
@@ -60,6 +61,8 @@ struct AuxStats {
     var maskSize: String?
     var depthSize: String?
     var note: String?
+    /// The iPhone's mask is missing (old app, test pattern, connection hiccup): the Mac computes it.
+    var usingMacFallback = false
 }
 
 /// Turns a decoded frame (sensor orientation) into an upright, processed BGRA frame.
@@ -96,6 +99,8 @@ final class BackgroundProcessor: @unchecked Sendable {
     private var offsets: [Double] = []
     private var note: String?
     private var personDisparity: Double?
+    private var depthFrames = 0
+    private var fallback = false
 
     var isActive: Bool { lock.lock(); defer { lock.unlock() }; return config.active }
 
@@ -120,6 +125,7 @@ final class BackgroundProcessor: @unchecked Sendable {
         s.depthSize = depths.last.map { "\($0.width)×\($0.height)" }
         s.note = note
         s.personDisparity = personDisparity
+        s.usingMacFallback = fallback
         return s
     }
 
@@ -127,6 +133,8 @@ final class BackgroundProcessor: @unchecked Sendable {
         lock.lock()
         if c.source != config.source || !c.active {
             lastMask = nil
+            personDisparity = nil
+            fallback = false
             timings.removeAll()
             offsets.removeAll()
             note = nil
@@ -144,9 +152,8 @@ final class BackgroundProcessor: @unchecked Sendable {
             lock.lock(); note = a.note; lock.unlock()
             return
         }
-        guard a.width > 0, a.height > 0,
-              let raw = try? (a.data as NSData).decompressed(using: .lzfse) as Data,
-              raw.count >= a.width * a.height else { return }
+        guard a.width > 0, a.height > 0, a.width * a.height <= 4096 * 4096,
+              let raw = Self.decompress(a.data, size: a.width * a.height) else { return }
         let img = AuxImage(captureUs: a.captureTimeUs, width: a.width, height: a.height, rotation: a.rotation,
                            bytes: raw, minValue: a.minValue, maxValue: a.maxValue)
         lock.lock()
@@ -176,8 +183,14 @@ final class BackgroundProcessor: @unchecked Sendable {
     func process(_ pb: CVPixelBuffer, rotation: Int, captureUs: Int64) -> CVPixelBuffer? {
         lock.lock()
         let c = config
-        let maskEntry = c.source == .mac ? nil : nearest(masks, captureUs)
-        let depthEntry = c.source == .phoneDepth ? nearest(depths, captureUs) : nil
+        // An iPhone mask more than 0.5 s away from this frame is stale: compute here instead.
+        let maskEntry = c.source == .mac ? nil : nearest(masks, captureUs).flatMap { abs($0.captureUs - captureUs) < 500_000 ? $0 : nil }
+        let depthEntry = c.source == .phoneDepth ? nearest(depths, captureUs).flatMap { abs($0.captureUs - captureUs) < 500_000 ? $0 : nil } : nil
+        let useMac = c.source == .mac || maskEntry == nil
+        fallback = c.source != .mac && maskEntry == nil
+        depthFrames += 1
+        let refreshLevel = personDisparity == nil || depthFrames % 3 == 0
+        let previousLevel = personDisparity
         if let maskEntry {
             offsets.append(Double(abs(maskEntry.captureUs - captureUs)) / 1000)
             if offsets.count > 60 { offsets.removeFirst() }
@@ -193,19 +206,16 @@ final class BackgroundProcessor: @unchecked Sendable {
 
         // 2. Person mask: computed here, or the iPhone's for this frame.
         var mask: CIImage? = nil
-        switch c.source {
-        case .mac:
+        if useMac {
             if request.qualityLevel != c.quality.vision { request = VNGeneratePersonSegmentationRequest() }
             request.qualityLevel = c.quality.vision
             request.outputPixelFormat = kCVPixelFormatType_OneComponent8
             if (try? handler.perform([request], on: src)) != nil, let m = request.results?.first?.pixelBuffer {
                 mask = Self.fit(CIImage(cvPixelBuffer: m), to: extent)
             }
-        case .phone, .phoneDepth:
-            if let e = maskEntry {
-                // The phone made it upright with its own rotation; ours may add the user's turn.
-                mask = Self.fit(Self.image(e).oriented(Self.orientation(rotation - e.rotation)), to: extent)
-            }
+        } else if let e = maskEntry {
+            // The phone made it upright with its own rotation; ours may add the user's turn.
+            mask = Self.fit(Self.image(e).oriented(Self.orientation(rotation - e.rotation)), to: extent)
         }
         if mask == nil { mask = lastMask }
         guard var personMask = mask else { return nil }
@@ -218,8 +228,14 @@ final class BackgroundProcessor: @unchecked Sendable {
         if let e = depthEntry {
             let d = Self.fit(Self.image(e).oriented(Self.orientation(rotation)), to: extent)
             depthView = d
-            if let pd = personLevel(depth: d, mask: personMask) {
-                lock.lock(); personDisparity = pd; lock.unlock()
+            // The person's distance changes slowly: measure it every third frame (each measure
+            // waits for the GPU) and smooth it, which also keeps the cut from flickering.
+            var level = previousLevel
+            if refreshLevel, let measured = personLevel(depth: d, mask: personMask) {
+                level = previousLevel.map { $0 * 0.6 + measured * 0.4 } ?? measured
+                lock.lock(); personDisparity = level; lock.unlock()
+            }
+            if let pd = level {
                 // pd = the person's farthest part. Keep everything at least that close (an arm
                 // reaching to the camera is fine), drop what is clearly behind (wall, chair).
                 let near = Self.ramp(d, from: pd - 0.14, to: pd - 0.06)
@@ -353,6 +369,18 @@ final class BackgroundProcessor: @unchecked Sendable {
             "inputRVector": v, "inputGVector": v, "inputBVector": v,
             "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": biasVector,
         ]).applyingFilter("CIColorClamp")
+    }
+
+    /// Raw LZFSE (what the phone's Compression framework writes) of exactly `size` bytes.
+    private static func decompress(_ data: Data, size: Int) -> Data? {
+        var out = Data(count: size)
+        let n = out.withUnsafeMutableBytes { dst in
+            data.withUnsafeBytes { src in
+                compression_decode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, size,
+                                          src.bindMemory(to: UInt8.self).baseAddress!, data.count, nil, COMPRESSION_LZFSE)
+            }
+        }
+        return n == size ? out : nil
     }
 
     private static func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
