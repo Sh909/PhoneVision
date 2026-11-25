@@ -223,7 +223,19 @@ final class MediaPipeline: @unchecked Sendable {
         if let local = clock.remoteToLocal(p.captureTimeUs) { audioLatency.record(Double(now - local) / 1000) }
         let player = audioPlayerRef
         lock.unlock()
-        recorder?.writeAudio(p)
+        if let rec = recorder {
+            if rec.reencode {
+                // Same clock as the re-encoded video (this Mac's); dropped until the clock is synced.
+                lock.lock(); let localTime = clock.remoteToLocal(p.captureTimeUs); lock.unlock()
+                if let localTime {
+                    var q = p
+                    q.captureTimeUs = localTime
+                    rec.writeAudio(q)
+                }
+            } else {
+                rec.writeAudio(p)   // copied iPhone stream: the iPhone's clock, like its video
+            }
+        }
         player?.play(p.data)
     }
 
@@ -304,16 +316,20 @@ final class MediaPipeline: @unchecked Sendable {
         let now = monotonicTimeUs()   // after processing: the latency includes the effect
         lock.lock()
         displayRate.record(now)
+        // The re-encoded recording mixes sources (scenes): one clock for all, this Mac's.
+        var recordUs = now
         if local {
             latency.record(Double(now - captureUs) / 1000)   // same clock: capture → shown
+            recordUs = captureUs
         } else if let localTime = clock.remoteToLocal(captureUs) {
             latency.record(Double(now - localTime) / 1000)
+            recordUs = localTime
         }
         latestFrame = pb
         let rx = receiver
         let rec = recorderRef
         lock.unlock()
-        rec?.writeFrame(pb, captureUs: captureUs)   // only records here in re-encode mode
+        rec?.writeFrame(pb, captureUs: recordUs)   // only records here in re-encode mode
         vcam?.push(pb, rotation: rotation)
         analyzer?.submit(pb)
         guard let rx, let sb = DisplayBuffers.sampleBuffer(pb) else { return }

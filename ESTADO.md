@@ -187,6 +187,12 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
 - Probado (patrón del simulador vertical + cámara del MacBook Air, lienzo 1920×1080 desenfocado): una
   sola grabación de 23 s a 1920×1080 con audio cruzando las escenas iPhone → Mac → Mac + iPhone →
   iPhone, sin cortes.
+- **Arreglado con el iPhone real:** al grabar cruzando escenas, el archivo salía con una duración de
+  ~3 días (los fotogramas del iPhone llevaban el reloj del iPhone y los de la Mac el de la Mac; con
+  el simulador no se notaba porque comparten reloj). Ahora la grabación recodificada usa siempre el
+  reloj de la Mac (video y audio del iPhone convertidos con la sincronización de reloj).
+  Probado con el iPhone 15: 27 s a 1920×1080, 29,3 fps, con audio, iPhone → Mac + iPhone → Mac →
+  iPhone; con lienzo 1920×1080 desenfocado: 30 fps y 55 ms (1 ms más que sin lienzo).
 
 ## Cambios importantes de hoy
 
