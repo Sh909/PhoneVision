@@ -56,6 +56,14 @@ struct BackgroundCard: View {
                     Text("Calidad")
                     EqualSegments(options: SegmentationQuality.allCases, selection: $fx.quality) { $0.rawValue }
                 }
+                HStack(spacing: 10) {
+                    Text("Máscara")
+                    EqualSegments(options: MaskSource.allCases, selection: $fx.source) { $0.rawValue }
+                }
+                HStack(spacing: 10) {
+                    Text("Ver")
+                    EqualSegments(options: BackgroundView.allCases, selection: $fx.view) { $0.rawValue }
+                }
                 ProcessingTime(fx: fx)
             }
         }
@@ -103,18 +111,44 @@ private struct ProcessingTime: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let text: String = {
-                guard fx.active else { return "Elige una imagen para activar el efecto." }
-                guard let ms = fx.processor.averageMs else { return "Esperando video…" }
-                return String(format: "%.1f ms por fotograma", ms)
-            }()
-            Text(text)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            let lines = Self.lines(fx)
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(0..<3, id: \.self) { i in
+                    Text(i < lines.count ? lines[i] : " ")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
-        .frame(height: 16)
+        .frame(height: 48)
+    }
+
+    /// Fixed three lines (the panel must not move): Mac cost, iPhone mask, iPhone depth / note.
+    @MainActor
+    static func lines(_ fx: BackgroundEffects) -> [String] {
+        guard fx.active else { return ["Elige una imagen para activar el efecto."] }
+        let s = fx.processor.stats
+        var out = [s.macMs.map { String(format: "Mac: %.1f ms por fotograma", $0) } ?? "Esperando video…"]
+        guard fx.source != .mac else { return out }
+        if s.maskFps > 0 {
+            out.append(String(format: "iPhone máscara %@: %.1f ms · %.0f/s · desfase %.0f ms · %.0f KB/s",
+                              s.maskSize ?? "?", s.phoneMaskMs ?? 0, s.maskFps, s.maskOffsetMs ?? 0, s.kbps))
+        } else {
+            out.append("iPhone: esperando la máscara…")
+        }
+        if fx.source == .phoneDepth {
+            if s.depthFps > 0 {
+                out.append(String(format: "Profundidad %@: %.1f ms · %.0f/s", s.depthSize ?? "?", s.phoneDepthMs ?? 0, s.depthFps))
+            } else {
+                out.append(s.note ?? "Profundidad: esperando… (lente «Principal»)")
+            }
+        } else if let n = s.note {
+            out.append(n)
+        }
+        return out
     }
 }
 #endif

@@ -1123,6 +1123,90 @@ struct MotionState: ProtoMessage, Equatable {
     }
 }
 
+/// Per-frame data computed on the phone from the uncompressed camera frame, sent next to the
+/// video: the person mask (Vision) or the disparity map (dual camera). 8-bit, LZFSE.
+struct AuxFrame: ProtoMessage, Equatable {
+    static let kindNote = 0, kindPersonMask = 1, kindDisparity = 2
+    var kind: Int = 0
+    /// Same clock and value as `VideoPacket.captureTimeUs` of the matching frame.
+    var captureTimeUs: Int64 = 0
+    var width: Int = 0
+    var height: Int = 0
+    /// Clockwise degrees the phone already applied (0 = sensor orientation, like the video).
+    var rotation: Int = 0
+    /// LZFSE-compressed rows of `width` bytes.
+    var data = Data()
+    /// Disparity range mapped to 0…255.
+    var minValue: Float = 0
+    var maxValue: Float = 0
+    var processingUs: Int = 0
+    /// kindNote: status text (e.g. why depth is not available).
+    var note: String = ""
+
+    init(kind: Int = 0, captureTimeUs: Int64 = 0, width: Int = 0, height: Int = 0, rotation: Int = 0, data: Data = Data(),
+         minValue: Float = 0, maxValue: Float = 0, processingUs: Int = 0, note: String = "") {
+        self.kind = kind; self.captureTimeUs = captureTimeUs; self.width = width; self.height = height
+        self.rotation = rotation; self.data = data; self.minValue = minValue; self.maxValue = maxValue
+        self.processingUs = processingUs; self.note = note
+    }
+    func encode(to w: inout ProtoWriter) {
+        w.int(1, kind, default: 0)
+        w.int64(2, captureTimeUs, default: 0)
+        w.int(3, width, default: 0)
+        w.int(4, height, default: 0)
+        w.int(5, rotation, default: 0)
+        if !data.isEmpty { w.bytes(6, data) }
+        w.float(7, minValue, default: 0)
+        w.float(8, maxValue, default: 0)
+        w.int(9, processingUs, default: 0)
+        w.string(10, note, default: "")
+    }
+    init(proto data: Data) throws {
+        try ProtoReader.forEach(data) { f in
+            switch f.number {
+            case 1: kind = f.int
+            case 2: captureTimeUs = f.int64
+            case 3: width = f.int
+            case 4: height = f.int
+            case 5: rotation = f.int
+            case 6: self.data = f.data
+            case 7: minValue = f.float
+            case 8: maxValue = f.float
+            case 9: processingUs = f.int
+            case 10: note = f.string
+            default: break
+            }
+        }
+    }
+}
+
+/// What the Mac wants computed on the phone for its background effect.
+struct AuxRequest: ProtoMessage, Equatable {
+    var personMask = false
+    var depth = false
+    /// 0 fast, 1 balanced (Vision quality level).
+    var quality: Int = 1
+    init(personMask: Bool = false, depth: Bool = false, quality: Int = 1) {
+        self.personMask = personMask; self.depth = depth; self.quality = quality
+    }
+    func encode(to w: inout ProtoWriter) {
+        w.bool(1, personMask, default: false)
+        w.bool(2, depth, default: false)
+        w.int(3, quality, default: 1)
+    }
+    init(proto data: Data) throws {
+        quality = 1
+        try ProtoReader.forEach(data) { f in
+            switch f.number {
+            case 1: personMask = f.bool
+            case 2: depth = f.bool
+            case 3: quality = f.int
+            default: break
+            }
+        }
+    }
+}
+
 // MARK: - Envelope
 
 /// The single message carried by a CONTROL frame (protobuf `oneof` in `Envelope`).
@@ -1157,6 +1241,8 @@ enum ControlMessage: Equatable {
     case audioStarted(AudioStarted)
     case audioStopped(AudioStopped)
     case motion(MotionState)
+    case auxFrame(AuxFrame)
+    case auxRequest(AuxRequest)
     /// A message from a newer protocol revision; receivers ignore it.
     case unknown(field: Int)
 
@@ -1199,6 +1285,8 @@ enum ControlMessage: Equatable {
         case .audioStarted(let m): return (28, m)
         case .audioStopped(let m): return (29, m)
         case .motion(let m): return (30, m)
+        case .auxFrame(let m): return (31, m)
+        case .auxRequest(let m): return (32, m)
         case .unknown: return (0, StopStream())
         }
     }
@@ -1249,6 +1337,8 @@ enum ControlMessage: Equatable {
             case 28: m = .audioStarted(try AudioStarted(proto: d))
             case 29: m = .audioStopped(try AudioStopped(proto: d))
             case 30: m = .motion(try MotionState(proto: d))
+            case 31: m = .auxFrame(try AuxFrame(proto: d))
+            case 32: m = .auxRequest(try AuxRequest(proto: d))
             default: m = .unknown(field: f.number)
             }
             found = m

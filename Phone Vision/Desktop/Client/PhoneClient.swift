@@ -278,6 +278,7 @@ final class PhoneClient: ObservableObject {
         c.onControl = { [weak self] m in
             switch m {
             case .pong(let p): pipe.pong(p)
+            case .auxFrame(let a): pipe.aux(a)
             case .fileChunk(let chunk):
                 let result = Result { try receiver.accept(chunk) }
                 Task { @MainActor [weak self] in self?.handleTransfer(result) }
@@ -373,7 +374,11 @@ final class PhoneClient: ObservableObject {
             let feeder = pipeline.vcam
             let caps = camera.capabilities?.controls
             let extra = "roll=\(motion.map { String($0.roll) } ?? "-") pitch=\(motion.map { String($0.pitch) } ?? "-") stab=\(caps?.stabilizationModes.map(\.rawValue) ?? []) hdr=\(caps?.videoHdr ?? false) lowlight=\(caps?.lowLightBoost ?? false) smooth=\(caps?.smoothFocus ?? false) portrait=\(caps?.portraitEffect ?? false) wbNow=\(camera.live?.kelvin ?? 0)K/\(camera.live?.tintValue ?? 0) "
-            let vcamInfo = extra + "vcam=\(feeder?.isRunning == true ? "on" : "off") sent=\(feeder?.framesSent ?? 0) err=\(feeder?.lastError ?? "-") "
+            let bgs = pipeline.background?.stats
+            let bgInfo = String(format: "pd=%.2f bgmac=%.1f maskfps=%.0f phonemask=%.1f depthfps=%.0f phonedepth=%.1f auxkbps=%.0f maskoff=%.1f masksz=%@ depthsz=%@ note=%@ ",
+                                bgs?.personDisparity ?? -1, bgs?.macMs ?? -1, bgs?.maskFps ?? 0, bgs?.phoneMaskMs ?? -1, bgs?.depthFps ?? 0, bgs?.phoneDepthMs ?? -1,
+                                bgs?.kbps ?? 0, bgs?.maskOffsetMs ?? -1, bgs?.maskSize ?? "-", bgs?.depthSize ?? "-", bgs?.note ?? "-")
+            let vcamInfo = extra + bgInfo + "vcam=\(feeder?.isRunning == true ? "on" : "off") sent=\(feeder?.framesSent ?? 0) err=\(feeder?.lastError ?? "-") "
             let line = vcamInfo + String(format: "luma=%.0f rot=%d phase=%@ stream=%@ rx=%.0f shown=%.0f kbps=%lld lat=%.1f phone=%.1f net=%.1f rtt=%.1f drop=%lld dec=%@ audio=%.0f cams=%d controls=%@ msg=%@\n",
                               luma, stream?.sensorOrientation ?? -1, phase.rawValue, stream.map { "\($0.width)x\($0.height)@\($0.fps)" } ?? "-", s.receivedFps, s.displayedFps,
                               s.bitrateBps / 1000, s.latencyMs ?? -1, s.phoneLatencyMs ?? -1, s.networkLatencyMs ?? -1, s.rttMs ?? -1,
@@ -389,6 +394,12 @@ final class PhoneClient: ObservableObject {
     }
 
     func send(_ m: ControlMessage) { connection?.sendControl(m) }
+
+    /// What the background effect wants computed on the phone (mask / depth); re-sent with
+    /// every new stream.
+    var auxRequest = AuxRequest() {
+        didSet { if auxRequest != oldValue, stream != nil { send(.auxRequest(auxRequest)) } }
+    }
 
     private func friendly(_ e: Error) -> String {
         if let ne = e as? NWError {
@@ -413,6 +424,7 @@ final class PhoneClient: ObservableObject {
             }
             stream = s
             pipeline.setStream(s)
+            if auxRequest != AuxRequest() { send(.auxRequest(auxRequest)) }
             phase = .streaming
             error = nil
         case .streamStopped(let s):

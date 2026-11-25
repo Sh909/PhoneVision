@@ -44,6 +44,12 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
     private let videoOutput = AVCaptureVideoDataOutput()
     private let photoOutput = AVCapturePhotoOutput()
     private let audioOutput = AVCaptureAudioDataOutput()
+    /// Dual-camera disparity for the Mac's background effect (only while it asks for it).
+    private let depthOutput = AVCaptureDepthDataOutput()
+    private let depthQueue = DispatchQueue(label: "pv-depth", qos: .userInitiated)
+    private var depthProbed = Set<String>()
+    /// Person mask / disparity computed here and sent next to the video.
+    let aux = AuxProcessor()
     private var outputsAdded = false
     private var configuredKey = ""
     private var lastRuntimeRestart = Date.distantPast
@@ -221,6 +227,8 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         if reconfigure { Log.info("Camera \(d.localizedName) format \(format)") }
         if reconfigure {
         session.beginConfiguration()
+        // Depth is re-added after the new camera/format is in place (see `configureDepth`).
+        if session.outputs.contains(depthOutput) { session.removeOutput(depthOutput) }
         session.sessionPreset = diagPreset ? (preset ?? .hd1920x1080) : .inputPriority
         if videoInput?.device.uniqueID != d.uniqueID {
             if let old = videoInput { session.removeInput(old) }
@@ -322,6 +330,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         recorderRef = newRecorder
         pipelineLock.unlock()
 
+        if aux.wanted.depth && !session.outputs.contains(depthOutput) { configureDepth(true) }
         if !session.isRunning { session.startRunning() }
         if env["PV_DIAG_NOCONTROLS"] != "1" { applyControls(wanted) }
         startStateTimer()
@@ -336,6 +345,89 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
                                     sensorOrientation: rotation, cameraId: entry.descriptor.id, lensFacing: facing)
         active = started
         return started
+    }
+
+    // MARK: - Mask / depth for the Mac
+
+    /// Called on the session queue. Depth changes the session outputs (not the camera input),
+    /// and only when the request changes.
+    func setAux(_ r: AuxRequest) {
+        let before = aux.wanted
+        aux.setRequest(r)
+        guard device != nil, r.depth != before.depth || (r.depth && !session.outputs.contains(depthOutput)) else { return }
+        configureDepth(r.depth)
+    }
+
+    private func configureDepth(_ on: Bool) {
+        guard let d = device else { return }
+        probeDepth(d)
+        if !on {
+            if session.outputs.contains(depthOutput) {
+                session.beginConfiguration()
+                session.removeOutput(depthOutput)
+                session.commitConfiguration()
+                Log.info("Depth off")
+            }
+            return
+        }
+        let current = d.activeFormat.supportedDepthDataFormats
+        guard !current.isEmpty else {
+            aux.note(d.isVirtualDevice
+                     ? "Este formato de la cámara no da profundidad. Prueba 1080p a 30 fps."
+                     : "La profundidad necesita la lente «Principal» (cámara doble).")
+            return
+        }
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        if !session.outputs.contains(depthOutput) {
+            guard session.canAddOutput(depthOutput) else { aux.note("No se pudo añadir la salida de profundidad"); return }
+            session.addOutput(depthOutput)
+        }
+        depthOutput.isFilteringEnabled = true
+        depthOutput.alwaysDiscardsLateDepthData = true
+        depthOutput.setDelegate(self, callbackQueue: depthQueue)
+        // Largest disparity map available for this video format.
+        let preferred = current.filter {
+            let t = CMFormatDescriptionGetMediaSubType($0.formatDescription)
+            return t == kCVPixelFormatType_DisparityFloat16 || t == kCVPixelFormatType_DisparityFloat32
+        }
+        let pick = (preferred.isEmpty ? current : preferred).max { a, b in
+            CMVideoFormatDescriptionGetDimensions(a.formatDescription).width < CMVideoFormatDescriptionGetDimensions(b.formatDescription).width
+        }
+        do {
+            try d.lockForConfiguration()
+            if let pick { d.activeDepthDataFormat = pick }
+            d.unlockForConfiguration()
+        } catch {
+            aux.note("No se pudo configurar la profundidad: \(error.localizedDescription)")
+        }
+        if let c = depthOutput.connection(with: .depthData) {
+            c.isEnabled = true
+            if c.isVideoRotationAngleSupported(0) { c.videoRotationAngle = 0 }
+        }
+        Log.info("Depth on: \(d.activeDepthDataFormat.map { "\($0)" } ?? "none") video \(d.activeFormat)")
+    }
+
+    /// Once per camera: which formats offer depth (for the test notes).
+    private func probeDepth(_ d: AVCaptureDevice) {
+        guard !depthProbed.contains(d.uniqueID) else { return }
+        depthProbed.insert(d.uniqueID)
+        var lines: [String] = []
+        for f in d.formats where !f.supportedDepthDataFormats.isEmpty {
+            let v = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
+            let fps = Int(f.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 0)
+            let depth = f.supportedDepthDataFormats.map { df -> String in
+                let dd = CMVideoFormatDescriptionGetDimensions(df.formatDescription)
+                return "\(dd.width)x\(dd.height):\(Self.fourCC(CMFormatDescriptionGetMediaSubType(df.formatDescription)))"
+            }
+            lines.append("\(v.width)x\(v.height)@\(fps) \(Self.fourCC(CMFormatDescriptionGetMediaSubType(f.formatDescription))) -> \(Set(depth).sorted().joined(separator: ","))")
+        }
+        Log.info("DepthProbe \(d.localizedName): \(lines.count) of \(d.formats.count) formats with depth")
+        for l in Set(lines).sorted() { Log.info("DepthProbe   \(l)") }
+    }
+
+    private static func fourCC(_ c: FourCharCode) -> String {
+        String(bytes: [UInt8(c >> 24 & 255), UInt8(c >> 16 & 255), UInt8(c >> 8 & 255), UInt8(c & 255)], encoding: .ascii) ?? "\(c)"
     }
 
     /// Stops streaming. Returns the finished recording, if one was running.
@@ -934,6 +1026,7 @@ extension CameraStreamer: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptur
             if diagFrames % 60 == 1 { logCameraDiagnostics(pb) }
             rec?.append(pb, time: pts)
             if !diagNoEncoder { enc?.encode(pb, captureTime: pts) }
+            aux.submitVideo(pb, pts: pts, rotation: rotation)
         } else {
             pipelineLock.lock()
             let enc = audioEncoder
@@ -942,6 +1035,15 @@ extension CameraStreamer: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptur
             rec?.appendAudio(sampleBuffer)
             enc?.encode(sampleBuffer)
         }
+    }
+}
+#endif
+
+#if os(iOS)
+extension CameraStreamer: AVCaptureDepthDataOutputDelegate {
+    func depthDataOutput(_ output: AVCaptureDepthDataOutput, didOutput depthData: AVDepthData, timestamp: CMTime,
+                         connection: AVCaptureConnection) {
+        aux.submitDepth(depthData, timestamp: timestamp)
     }
 }
 #endif

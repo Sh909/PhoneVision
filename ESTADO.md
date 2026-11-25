@@ -73,6 +73,34 @@ Interruptores de diagnóstico del iPhone (variables de entorno): `PV_DIAG_NOENCO
 - Arreglado: el selector segmentado del sistema ensanchaba el panel al cambiar de modo; ahora usa
   `EqualSegments` (segmentos fijos, como la barra de pestañas).
 
+## Prueba: repartir el fondo entre el iPhone y la Mac (25/11)
+
+Mensajes nuevos: `AuxFrame` (sobre 31: máscara de persona o disparidad, 8 bits LZFSE, con el
+`captureTimeUs` del fotograma) y `AuxRequest` (sobre 32: qué debe calcular el iPhone). En la Mac,
+*Video → Fondo → Máscara*: **Mac**, **iPhone** o **iPhone + prof.**, y *Ver*: resultado, máscara o
+profundidad. El iPhone solo trabaja mientras el efecto está activo con una fuente del iPhone.
+
+Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
+
+| Máscara | iPhone | Mac por fotograma | Datos extra | Latencia total |
+|---|---|---|---|---|
+| Mac (Vision en la Mac) | — | ~20 ms | — | ~81 ms |
+| iPhone | máscara 384×512 en 17–25 ms, 30/s | 5–6 ms | ~400–450 KB/s | ~59 ms |
+| iPhone + profundidad | + disparidad 320×180 en ~11 ms, 30/s | 10–11 ms | ~750–1070 KB/s | ~66 ms |
+
+- La máscara del iPhone se ve igual de buena que la de la Mac y baja la latencia ~20 ms (la Mac ya
+  no espera a Vision). Suele llegar un fotograma tarde (desfase medio 33 ms): se usa la anterior.
+- La profundidad sale con la lente **«Principal»** (cámara doble; la «Principal fija» no tiene) a
+  1080p30. Alineada con el video, pero de baja resolución y con bordes en bloques: sirve para
+  apoyar a la máscara, no para sustituirla.
+- Primera combinación (media de la persona) cortaba la cara cuando un brazo se acercaba a la cámara.
+  Ahora se usa la parte **más lejana** de la persona: la máscara queda completa y quita el respaldo
+  de la silla detrás de los hombros; el desenfoque crece con la distancia (pared muy borrosa,
+  silla pegada a la persona poco).
+- Temperatura: de «normal» a «tibio» tras ~10 min con todo activo (cargando al 100 %).
+- Sin probar: qué formatos de 4K admiten profundidad; Wi-Fi con ~1 MB/s extra. La disparidad se
+  convierte con un bucle en la CPU del iPhone (~11 ms): se puede acelerar con Accelerate.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.

@@ -56,6 +56,9 @@ final class MediaPipeline: @unchecked Sendable {
     /// Background blur / colour / image (preview, virtual webcam and Mac recording).
     var background: BackgroundProcessor?
 
+    /// Mask / disparity computed on the phone (reader thread).
+    func aux(_ a: AuxFrame) { background?.receive(a) }
+
     var userRotation: Int {
         get { lock.lock(); defer { lock.unlock() }; return userRotationValue }
         set { lock.lock(); userRotationValue = newValue; lock.unlock() }
@@ -190,7 +193,7 @@ final class MediaPipeline: @unchecked Sendable {
         // Background effect: the processor returns an upright frame, so no rotation after it.
         var pb = decoded
         var rotation = rotation0
-        if let bg, bg.isActive, let processed = bg.process(decoded, rotation: rotation0) {
+        if let bg, bg.isActive, let processed = bg.process(decoded, rotation: rotation0, captureUs: captureUs) {
             pb = processed
             rotation = 0
         }

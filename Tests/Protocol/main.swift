@@ -56,6 +56,8 @@ let msgs: [ControlMessage] = [
     .audioStarted(AudioStarted()), .audioStarted(AudioStarted(sampleRate: 44100, channels: 2, bitrateBps: 128000, config: Data([0x11, 0x88]))),
     .audioStopped(AudioStopped()), .audioStopped(AudioStopped(reason: "perm")),
     .motion(MotionState()), .motion(MotionState(roll: -3.5, pitch: 12)),
+    .auxFrame(AuxFrame()), .auxFrame(AuxFrame(kind: 2, captureTimeUs: 123_456_789, width: 320, height: 180, rotation: 90, data: Data([1, 2, 3]), minValue: 0.25, maxValue: 1.5, processingUs: 9000, note: "x")),
+    .auxRequest(AuxRequest()), .auxRequest(AuxRequest(personMask: true, depth: true, quality: 0)),
     .setCameraControls(SetCameraControls(controls: { var c = CameraControls(); c.whiteBalance = .manual; c.wbKelvin = 2800; return c }())),
 ]
 for msg in msgs {

@@ -51,6 +51,10 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
 
     func start() {
         camera.output = self
+        camera.aux.send = { [weak self] frame in
+            guard let self, !self.connection.isClosed else { return }
+            self.connection.sendControl(.auxFrame(frame))
+        }
         connection.onControl = { [weak self] m in self?.onControl(m) }
         connection.onClosed = { [weak self] error in self?.closed(error) }
         connection.onVideoCongestion = { [weak self] in self?.onCongestion() }
@@ -117,6 +121,8 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
             queue.async { [self] in stopRecording() }
         case .fileRequest(let f):
             sendFile(f.fileId, offset: f.offset)
+        case .auxRequest(let r):
+            queue.async { [self] in camera.setAux(r) }
         case .setBitrate(let b):
             queue.async { [self] in
                 bitrate.reset(b.bitrateBps)
@@ -134,6 +140,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
             motion.stopDeviceMotionUpdates()
             statusTimer?.cancel()
             recordingConfig = nil
+            camera.setAux(AuxRequest())
             camera.stop()
             _ = camera.setAudio(false)
             onStream?(nil)

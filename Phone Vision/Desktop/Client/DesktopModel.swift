@@ -42,6 +42,8 @@ final class DesktopModel: ObservableObject {
         client.pipeline.vcam = vcam.feeder
         client.pipeline.analyzer = assists.analyzer
         client.pipeline.background = background.processor
+        background.onAuxRequest = { [weak self] r in self?.client.auxRequest = r }
+        client.auxRequest = background.auxRequest
         wifi.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
     }
 

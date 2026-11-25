@@ -18,6 +18,19 @@ enum SegmentationQuality: String, CaseIterable, Identifiable {
     var vision: VNGeneratePersonSegmentationRequest.QualityLevel { self == .fast ? .fast : .balanced }
 }
 
+/// Who computes "what is person": the Mac (from the decoded video) or the iPhone (from the
+/// uncompressed frame), optionally refined with the dual camera's depth.
+enum MaskSource: String, CaseIterable, Identifiable {
+    case mac = "Mac", phone = "iPhone", phoneDepth = "iPhone + prof."
+    var id: String { rawValue }
+}
+
+/// Diagnostics: show the result, the mask, or the depth map.
+enum BackgroundView: String, CaseIterable, Identifiable {
+    case result = "Resultado", mask = "Máscara", depth = "Profundidad"
+    var id: String { rawValue }
+}
+
 struct BackgroundConfig {
     var mode: BackgroundMode = .off
     /// 0…1
@@ -27,13 +40,41 @@ struct BackgroundConfig {
     var quality: SegmentationQuality = .balanced
     /// 0…1: softness of the person's outline.
     var edgeSoftness: Double = 0.3
+    var source: MaskSource = .mac
+    var view: BackgroundView = .result
 
     var active: Bool { mode != .off && (mode != .image || image != nil) }
 }
 
+/// Live numbers of the shared processing (shown in the card).
+struct AuxStats {
+    var macMs: Double?
+    var maskFps: Double = 0
+    var depthFps: Double = 0
+    var phoneMaskMs: Double?
+    var phoneDepthMs: Double?
+    var kbps: Double = 0
+    /// Average |capture time of the frame − capture time of the mask used|.
+    var maskOffsetMs: Double?
+    var personDisparity: Double?
+    var maskSize: String?
+    var depthSize: String?
+    var note: String?
+}
+
 /// Turns a decoded frame (sensor orientation) into an upright, processed BGRA frame.
-/// Runs synchronously on the decode queue; keeps the last mask for frames where Vision fails.
+/// Runs synchronously on the decode queue; keeps the last mask for frames without one.
 final class BackgroundProcessor: @unchecked Sendable {
+    private struct AuxImage {
+        let captureUs: Int64
+        let width: Int
+        let height: Int
+        let rotation: Int
+        let bytes: Data
+        let minValue: Float
+        let maxValue: Float
+    }
+
     private let lock = NSLock()
     private var config = BackgroundConfig()
     private let context = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!])
@@ -44,92 +85,202 @@ final class BackgroundProcessor: @unchecked Sendable {
     private var lastMask: CIImage?
     private var timings: [Double] = []
 
+    // iPhone data (masks and disparity), newest last.
+    private var masks: [AuxImage] = []
+    private var depths: [AuxImage] = []
+    private var maskArrivals: [Int64] = []
+    private var depthArrivals: [Int64] = []
+    private var byteArrivals: [(Int64, Int)] = []
+    private var phoneMaskUs: [Int] = []
+    private var phoneDepthUs: [Int] = []
+    private var offsets: [Double] = []
+    private var note: String?
+    private var personDisparity: Double?
+
     var isActive: Bool { lock.lock(); defer { lock.unlock() }; return config.active }
 
     /// Average processing time (ms) of the last frames.
     var averageMs: Double? {
         lock.lock(); defer { lock.unlock() }
-        return timings.isEmpty ? nil : timings.reduce(0, +) / Double(timings.count)
+        return Self.mean(timings)
+    }
+
+    var stats: AuxStats {
+        let now = monotonicTimeUs()
+        lock.lock(); defer { lock.unlock() }
+        var s = AuxStats()
+        s.macMs = Self.mean(timings)
+        s.maskFps = Double(maskArrivals.filter { now - $0 < 2_000_000 }.count) / 2
+        s.depthFps = Double(depthArrivals.filter { now - $0 < 2_000_000 }.count) / 2
+        s.kbps = Double(byteArrivals.filter { now - $0.0 < 2_000_000 }.reduce(0) { $0 + $1.1 }) / 2 / 1024
+        s.phoneMaskMs = Self.mean(phoneMaskUs.map { Double($0) / 1000 })
+        s.phoneDepthMs = Self.mean(phoneDepthUs.map { Double($0) / 1000 })
+        s.maskOffsetMs = Self.mean(offsets)
+        s.maskSize = masks.last.map { "\($0.width)×\($0.height)" }
+        s.depthSize = depths.last.map { "\($0.width)×\($0.height)" }
+        s.note = note
+        s.personDisparity = personDisparity
+        return s
     }
 
     func configure(_ c: BackgroundConfig) {
         lock.lock()
+        if c.source != config.source || !c.active {
+            lastMask = nil
+            timings.removeAll()
+            offsets.removeAll()
+            note = nil
+        }
         config = c
-        if !c.active { lastMask = nil; timings.removeAll() }
         lock.unlock()
     }
 
+    // MARK: iPhone data
+
+    /// Called on the connection's reader thread.
+    func receive(_ a: AuxFrame) {
+        let now = monotonicTimeUs()
+        if a.kind == AuxFrame.kindNote {
+            lock.lock(); note = a.note; lock.unlock()
+            return
+        }
+        guard a.width > 0, a.height > 0,
+              let raw = try? (a.data as NSData).decompressed(using: .lzfse) as Data,
+              raw.count >= a.width * a.height else { return }
+        let img = AuxImage(captureUs: a.captureTimeUs, width: a.width, height: a.height, rotation: a.rotation,
+                           bytes: raw, minValue: a.minValue, maxValue: a.maxValue)
+        lock.lock()
+        byteArrivals.append((now, a.data.count))
+        byteArrivals.removeAll { now - $0.0 > 2_000_000 }
+        if a.kind == AuxFrame.kindPersonMask {
+            masks.append(img); if masks.count > 12 { masks.removeFirst() }
+            maskArrivals.append(now); maskArrivals.removeAll { now - $0 > 2_000_000 }
+            phoneMaskUs.append(a.processingUs); if phoneMaskUs.count > 60 { phoneMaskUs.removeFirst() }
+        } else if a.kind == AuxFrame.kindDisparity {
+            depths.append(img); if depths.count > 12 { depths.removeFirst() }
+            depthArrivals.append(now); depthArrivals.removeAll { now - $0 > 2_000_000 }
+            phoneDepthUs.append(a.processingUs); if phoneDepthUs.count > 60 { phoneDepthUs.removeFirst() }
+        }
+        lock.unlock()
+    }
+
+    /// The entry closest in capture time (they share the phone's clock with the video).
+    private func nearest(_ list: [AuxImage], _ captureUs: Int64) -> AuxImage? {
+        list.min { abs($0.captureUs - captureUs) < abs($1.captureUs - captureUs) }
+    }
+
+    // MARK: Processing
+
     /// `rotation`: clockwise degrees that make the frame upright. Returns the upright result,
     /// or nil when the effect is off (or processing failed: the caller shows the original).
-    func process(_ pb: CVPixelBuffer, rotation: Int) -> CVPixelBuffer? {
+    func process(_ pb: CVPixelBuffer, rotation: Int, captureUs: Int64) -> CVPixelBuffer? {
         lock.lock()
         let c = config
+        let maskEntry = c.source == .mac ? nil : nearest(masks, captureUs)
+        let depthEntry = c.source == .phoneDepth ? nearest(depths, captureUs) : nil
+        if let maskEntry {
+            offsets.append(Double(abs(maskEntry.captureUs - captureUs)) / 1000)
+            if offsets.count > 60 { offsets.removeFirst() }
+        }
         lock.unlock()
         guard c.active else { return nil }
         let t0 = CACurrentMediaTime()
 
         // 1. Upright source (Vision segments people best when they stand up in the image).
-        let orientation: CGImagePropertyOrientation
-        switch ((rotation % 360) + 360) % 360 {
-        case 90: orientation = .right
-        case 180: orientation = .down
-        case 270: orientation = .left
-        default: orientation = .up
-        }
-        var src = CIImage(cvPixelBuffer: pb).oriented(orientation)
+        var src = CIImage(cvPixelBuffer: pb).oriented(Self.orientation(rotation))
         src = src.transformed(by: CGAffineTransform(translationX: -src.extent.minX, y: -src.extent.minY))
         let extent = src.extent
 
-        // 2. Person mask.
-        if request.qualityLevel != c.quality.vision {
-            request = VNGeneratePersonSegmentationRequest()
-        }
-        request.qualityLevel = c.quality.vision
-        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        // 2. Person mask: computed here, or the iPhone's for this frame.
         var mask: CIImage? = nil
-        if (try? handler.perform([request], on: src)) != nil, let m = request.results?.first?.pixelBuffer {
-            let mi = CIImage(cvPixelBuffer: m)
-            mask = mi.transformed(by: CGAffineTransform(scaleX: extent.width / mi.extent.width, y: extent.height / mi.extent.height))
+        switch c.source {
+        case .mac:
+            if request.qualityLevel != c.quality.vision { request = VNGeneratePersonSegmentationRequest() }
+            request.qualityLevel = c.quality.vision
+            request.outputPixelFormat = kCVPixelFormatType_OneComponent8
+            if (try? handler.perform([request], on: src)) != nil, let m = request.results?.first?.pixelBuffer {
+                mask = Self.fit(CIImage(cvPixelBuffer: m), to: extent)
+            }
+        case .phone, .phoneDepth:
+            if let e = maskEntry {
+                // The phone made it upright with its own rotation; ours may add the user's turn.
+                mask = Self.fit(Self.image(e).oriented(Self.orientation(rotation - e.rotation)), to: extent)
+            }
         }
         if mask == nil { mask = lastMask }
         guard var personMask = mask else { return nil }
         lock.lock(); lastMask = personMask; lock.unlock()
+
+        // 3. Depth: keep only what is about as close as the person (drops the chair behind a
+        //    shoulder), and blur the background more the farther it is.
+        var farness: CIImage? = nil
+        var depthView: CIImage? = nil
+        if let e = depthEntry {
+            let d = Self.fit(Self.image(e).oriented(Self.orientation(rotation)), to: extent)
+            depthView = d
+            if let pd = personLevel(depth: d, mask: personMask) {
+                lock.lock(); personDisparity = pd; lock.unlock()
+                // pd = the person's farthest part. Keep everything at least that close (an arm
+                // reaching to the camera is fine), drop what is clearly behind (wall, chair).
+                let near = Self.ramp(d, from: pd - 0.14, to: pd - 0.06)
+                personMask = personMask.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: near])
+                    .cropped(to: extent)
+                farness = Self.ramp(d, from: pd - 0.02, to: pd - 0.14)
+            }
+        }
         if c.edgeSoftness > 0 {
             personMask = personMask.clampedToExtent()
                 .applyingGaussianBlur(sigma: 1 + c.edgeSoftness * 6)
                 .cropped(to: extent)
         }
 
-        // 3. Background.
-        let background: CIImage
-        switch c.mode {
-        case .blur:
-            // Blur a reduced copy (much cheaper, same look) and scale it back up.
-            let k: CGFloat = 0.25
-            let small = src.transformed(by: CGAffineTransform(scaleX: k, y: k))
-            let sigma = 2 + c.blurAmount * 18
-            background = small.clampedToExtent().applyingGaussianBlur(sigma: sigma)
-                .cropped(to: small.extent)
-                .transformed(by: CGAffineTransform(scaleX: 1 / k, y: 1 / k))
-                .cropped(to: extent)
-        case .color:
-            background = CIImage(color: CIColor(red: c.color.r, green: c.color.g, blue: c.color.b)).cropped(to: extent)
-        case .image:
-            guard let img = c.image else { return nil }
-            // Aspect fill, centred.
-            let s = max(extent.width / img.extent.width, extent.height / img.extent.height)
-            var bg = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
-            bg = bg.transformed(by: CGAffineTransform(translationX: (extent.width - bg.extent.width) / 2 - bg.extent.minX,
-                                                      y: (extent.height - bg.extent.height) / 2 - bg.extent.minY))
-            background = bg.cropped(to: extent)
-        case .off:
-            return nil
+        // 4. Background.
+        let output: CIImage
+        switch c.view {
+        case .mask:
+            output = personMask
+        case .depth:
+            output = depthView ?? CIImage(color: .black).cropped(to: extent)
+        case .result:
+            let background: CIImage
+            switch c.mode {
+            case .blur:
+                // Blur a reduced copy (much cheaper, same look) and scale it back up.
+                let k: CGFloat = 0.25
+                let small = src.transformed(by: CGAffineTransform(scaleX: k, y: k))
+                let sigma = 2 + c.blurAmount * 18
+                let blurred: CIImage
+                if let farness {
+                    // Variable blur: none next to the person, full at the far wall (like a lens).
+                    let farSmall = farness.transformed(by: CGAffineTransform(scaleX: k, y: k))
+                    blurred = small.clampedToExtent().applyingFilter("CIMaskedVariableBlur", parameters: [
+                        "inputMask": farSmall.clampedToExtent(), kCIInputRadiusKey: sigma * 1.4,
+                    ])
+                } else {
+                    blurred = small.clampedToExtent().applyingGaussianBlur(sigma: sigma)
+                }
+                background = blurred.cropped(to: small.extent)
+                    .transformed(by: CGAffineTransform(scaleX: 1 / k, y: 1 / k))
+                    .cropped(to: extent)
+            case .color:
+                background = CIImage(color: CIColor(red: c.color.r, green: c.color.g, blue: c.color.b)).cropped(to: extent)
+            case .image:
+                guard let img = c.image else { return nil }
+                // Aspect fill, centred.
+                let s = max(extent.width / img.extent.width, extent.height / img.extent.height)
+                var bg = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
+                bg = bg.transformed(by: CGAffineTransform(translationX: (extent.width - bg.extent.width) / 2 - bg.extent.minX,
+                                                          y: (extent.height - bg.extent.height) / 2 - bg.extent.minY))
+                background = bg.cropped(to: extent)
+            case .off:
+                return nil
+            }
+            output = src.applyingFilter("CIBlendWithMask", parameters: [
+                kCIInputBackgroundImageKey: background, kCIInputMaskImageKey: personMask,
+            ])
         }
 
-        // 4. Composite and render into a BGRA IOSurface buffer.
-        let output = src.applyingFilter("CIBlendWithMask", parameters: [
-            kCIInputBackgroundImageKey: background, kCIInputMaskImageKey: personMask,
-        ])
+        // 5. Render into a BGRA IOSurface buffer.
         guard let out = makeBuffer(extent.size) else { return nil }
         context.render(output, to: out, bounds: extent, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         let ms = (CACurrentMediaTime() - t0) * 1000
@@ -139,6 +290,72 @@ final class BackgroundProcessor: @unchecked Sendable {
         lock.unlock()
         return out
     }
+
+    /// Disparity (0…1) of the person's farthest part: minimum under a shrunken mask (the
+    /// mask's soft edge would otherwise pick up the wall), on a small copy.
+    private func personLevel(depth: CIImage, mask: CIImage) -> Double? {
+        let k = 160 / max(depth.extent.width, 1)
+        let t = CGAffineTransform(scaleX: k, y: k)
+        let d = depth.transformed(by: t)
+        let small = d.extent
+        let m = mask.transformed(by: t).clampedToExtent()
+            .applyingFilter("CIMorphologyMinimum", parameters: [kCIInputRadiusKey: 3])
+            .cropped(to: small)
+        let core = Self.ramp(m, from: 0.6, to: 0.7) // solid person only
+        // Outside the person: white (1), so the minimum is taken over the person.
+        let masked = d.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage(color: .white).cropped(to: small), kCIInputMaskImageKey: core,
+        ])
+        func reduce(_ filter: String, _ img: CIImage) -> Double {
+            let r = img.applyingFilter(filter, parameters: [kCIInputExtentKey: CIVector(cgRect: small)])
+            var px = [Float](repeating: 0, count: 4)
+            context.render(r, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                           format: .RGBAf, colorSpace: nil)
+            return Double(px[0])
+        }
+        guard reduce("CIAreaAverage", core) > 0.02 else { return nil }
+        let v = reduce("CIAreaMinimum", masked)
+        return v < 0.999 ? v : nil
+    }
+
+    // MARK: Helpers
+
+    static func orientation(_ rotation: Int) -> CGImagePropertyOrientation {
+        switch ((rotation % 360) + 360) % 360 {
+        case 90: return .right
+        case 180: return .down
+        case 270: return .left
+        default: return .up
+        }
+    }
+
+    /// 8-bit grey image from the iPhone (rows top to bottom).
+    private static func image(_ e: AuxImage) -> CIImage {
+        CIImage(bitmapData: e.bytes, bytesPerRow: e.width, size: CGSize(width: e.width, height: e.height),
+                format: .L8, colorSpace: nil)
+    }
+
+    /// Moves to the origin and stretches to `extent` (same aspect as the frame).
+    private static func fit(_ img: CIImage, to extent: CGRect) -> CIImage {
+        let i = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
+        return i.transformed(by: CGAffineTransform(scaleX: extent.width / i.extent.width, y: extent.height / i.extent.height))
+            .cropped(to: extent)
+    }
+
+    /// Linear 0→1 between `from` and `to` (clamped), on all colour channels; `to < from` inverts.
+    private static func ramp(_ img: CIImage, from a: Double, to b: Double) -> CIImage {
+        let span = b - a
+        guard abs(span) > 0.0001 else { return img }
+        let scale = CGFloat(1 / span), bias = CGFloat(-a / span)
+        let v = CIVector(x: scale, y: 0, z: 0, w: 0)
+        let biasVector = CIVector(x: bias, y: bias, z: bias, w: 1)
+        return img.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": v, "inputGVector": v, "inputBVector": v,
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": biasVector,
+        ]).applyingFilter("CIColorClamp")
+    }
+
+    private static func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
 
     private func makeBuffer(_ size: CGSize) -> CVPixelBuffer? {
         if size != poolSize || pool == nil {

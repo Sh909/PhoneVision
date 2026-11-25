@@ -107,7 +107,8 @@ case "select":
     Thread.sleep(forTimeInterval: 0.6)
     var menuItems: [AXUIElement] = []
     all(axApp, into: &menuItems)
-    if let it = menuItems.first(where: { role($0) == kAXMenuItemRole && label($0).hasPrefix(item) }) {
+    if let it = menuItems.first(where: { role($0) == kAXMenuItemRole && label($0) == item })
+        ?? menuItems.first(where: { role($0) == kAXMenuItemRole && label($0).hasPrefix(item) }) {
         AXUIElementPerformAction(it, kAXPressAction as CFString); print("selected", item)
     } else { print("item not found") }
 case "drag":

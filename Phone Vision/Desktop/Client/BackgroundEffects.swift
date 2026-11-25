@@ -17,6 +17,11 @@ final class BackgroundEffects: ObservableObject {
     @Published var color: Color { didSet { saveColor(); sync() } }
     @Published var quality: SegmentationQuality { didSet { d.set(quality.rawValue, forKey: "pv.bg.quality"); sync() } }
     @Published var edgeSoftness: Double { didSet { d.set(edgeSoftness, forKey: "pv.bg.edge"); sync() } }
+    @Published var source: MaskSource { didSet { d.set(source.rawValue, forKey: "pv.bg.source"); sync() } }
+    /// Diagnostics only (not saved).
+    @Published var view: BackgroundView = .result { didSet { sync() } }
+    /// Sends the phone what to compute (set by the model).
+    var onAuxRequest: ((AuxRequest) -> Void)?
     @Published private(set) var imageURL: URL?
     @Published private(set) var imageError: String?
     private var image: CIImage?
@@ -33,6 +38,7 @@ final class BackgroundEffects: ObservableObject {
         blurAmount = d.object(forKey: "pv.bg.blur") as? Double ?? 0.6
         quality = SegmentationQuality(rawValue: d.string(forKey: "pv.bg.quality") ?? "") ?? .balanced
         edgeSoftness = d.object(forKey: "pv.bg.edge") as? Double ?? 0.3
+        source = MaskSource(rawValue: d.string(forKey: "pv.bg.source") ?? "") ?? .mac
         if let rgb = d.array(forKey: "pv.bg.color") as? [Double], rgb.count == 3 {
             color = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
         } else {
@@ -40,6 +46,12 @@ final class BackgroundEffects: ObservableObject {
         }
         if let path = d.string(forKey: "pv.bg.image") { loadImage(URL(fileURLWithPath: path)) }
         sync()
+    }
+
+    /// The phone only works while the effect is on and asks for its data.
+    var auxRequest: AuxRequest {
+        guard active, source != .mac else { return AuxRequest() }
+        return AuxRequest(personMask: true, depth: source == .phoneDepth, quality: quality == .fast ? 0 : 1)
     }
 
     func chooseImage() {
@@ -83,7 +95,10 @@ final class BackgroundEffects: ObservableObject {
         c.image = image
         c.quality = quality
         c.edgeSoftness = edgeSoftness
+        c.source = source
+        c.view = view
         processor.configure(c)
+        onAuxRequest?(auxRequest)
     }
 }
 #endif
