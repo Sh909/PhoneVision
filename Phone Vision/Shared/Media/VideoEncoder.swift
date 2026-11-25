@@ -31,7 +31,10 @@ final class VideoEncoder: @unchecked Sendable {
         self.fps = fps
         self.output = output
         var spec: [CFString: Any] = [kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: true]
-        if ProcessInfo.processInfo.environment["PV_DIAG_NOLOWLATENCY"] != "1" {
+        // Low-latency rate control stays OFF: on the iPhone 15 (iOS 27) encoding with it while the
+        // camera runs leaves the whole camera system delivering black frames (every app) until the
+        // phone reboots. Without it latency is the same (~45 ms on the phone). Opt in for tests only.
+        if ProcessInfo.processInfo.environment["PV_LOWLATENCY"] == "1" {
             spec[kVTVideoEncoderSpecification_EnableLowLatencyRateControl] = true
         }
         var s: VTCompressionSession?

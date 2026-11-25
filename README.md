@@ -90,22 +90,13 @@ iPhone: app Fotos y *Archivos → En mi iPhone → PhoneVision*.
   grabación MP4 con pistas H.264 + AAC sin recodificar (se verificó que se reproduce) y foto transferida.
   También la reconexión automática a un teléfono emparejado y el paso a Wi-Fi cuando el dispositivo
   USB no responde.
-- **Mac ↔ iPhone 15 real por cable (usbmuxd)**: conexión, 30 fps, latencia de 16–50 ms, las 4
-  cámaras con sus controles y la rotación (vertical = 90°). **Pero la imagen de la cámara llega
-  negra**, ya desde iOS: luma 16 e ISO y exposición congelados. Al mismo tiempo, la app Cámara de
-  iOS también quedó negra o congelada. El sistema de cámara del iPhone se atasca hasta reiniciarlo
-  (ver *Pendiente*).
+- **Mac ↔ iPhone 15 real**: por cable (usbmuxd), 30 fps con 16–50 ms y las 4 cámaras con sus
+  controles. Por Wi-Fi con PIN: **imagen real a 1080p30 con ~50 ms** de latencia total, y la webcam
+  virtual recibiendo los fotogramas. La imagen negra de antes la causaba el modo de baja latencia
+  del codificador, que ahora está apagado (ver `ESTADO.md`).
 
 ## Pendiente / limitaciones
 
-- **Cámara del iPhone 15 en negro**: falta confirmar si el teléfono falla solo o si algo de cómo
-  abría la cámara dispara el fallo en iOS. Después de reiniciar, la app Cámara de iOS funcionó;
-  al abrirla PhoneVision por primera vez, todas las apps quedaron en negro. Por eso ahora la app
-  usa por defecto la lente física principal y presets estándar (como la app de ejemplo de Apple),
-  y solo usa la cámara virtual multilente o formatos manuales cuando se piden. Falta probarlo
-  después de reiniciar. Diagnóstico en el iPhone: los registros `CamDiag` (luma del frame crudo,
-  ISO, permisos e interrupciones) y las variables `PV_DIAG_NOPHOTO`, `PV_DIAG_PRESET`,
-  `PV_DIAG_NOCONTROLS`, `PV_DIAG_DEFAULTPIXELS` y `PV_FORCE_FORMAT`.
 - **Webcam virtual**: probada con el patrón del simulador, leyéndola desde otra app con
   AVFoundation: 1080p a 29,9 fps con los colores exactos y «Sin señal» al cerrar la app. El formato
   720p no quedó comprobado: el lector de prueba siguió recibiendo 1080p. En FaceTime se vio

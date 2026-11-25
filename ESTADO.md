@@ -1,6 +1,6 @@
 # Estado y cómo retomarlo
 
-Última actualización: **19 de noviembre de 2026**. Contexto general: [`README.md`](README.md).
+Última actualización: **25 de noviembre de 2026**. Contexto general: [`README.md`](README.md).
 
 ## Resumen
 
@@ -12,53 +12,36 @@
 | Mac: vista previa, controles, fotos, grabación MP4/MOV, audio, transferencias | ✅ Probado con el patrón del simulador |
 | Webcam virtual «PhoneVision Camera» | ✅ Instalada y aprobada. 1080p a 30 fps con los colores exactos y «Sin señal». 720p sin confirmar |
 | Rotación en vivo (girar el iPhone) | ✅ Programada. Con el iPhone vertical manda 90°. Falta verla con imagen real |
-| **Cámara real del iPhone 15** | ❌ **Imagen negra** (ver abajo) |
+| **Cámara real del iPhone 15** | ✅ Resuelto el 25/11: 1080p30 por Wi-Fi con ~50 ms (ver abajo) |
 | Android ↔ Mac por adb | ⏳ Programado, sin probar |
 
-## Problema abierto: la cámara del iPhone 15 sale negra
+## Resuelto: la cámara del iPhone 15 salía negra
 
-Síntomas, repetidos tres veces:
+**Causa:** el modo de baja latencia del codificador de video
+(`kVTVideoEncoderSpecification_EnableLowLatencyRateControl`). Activo a la vez que la cámara, iOS
+entrega fotogramas negros (luma 16, ISO congelado) y la cámara queda atascada para todas las apps
+hasta reiniciar.
 
-1. Después de reiniciar el iPhone, la app Cámara de iOS funciona.
-2. PhoneVision abre la cámara y los frames **ya salen negros de iOS**: `CamDiag luma=16`. El ISO
-   (~1030) y la exposición (1/40 s) quedan congelados. Permiso concedido, app en primer plano, sin
-   interrupción ni presión térmica, sin efectos de video.
-3. Desde ese momento **la app Cámara de iOS también queda negra** hasta reiniciar.
+Pruebas del 25/11 (iPhone 15, iOS 27.3, por Wi-Fi), en una sola sesión de cámara:
 
-Descartado:
-- La configuración de captura. Probé con formato manual o preset, sin salida de foto, sin
-  controles, con el formato de píxel por omisión y con la lente física en vez de la virtual. En
-  todos los casos salió negro.
-- Continuity Camera (la Mac no lista el iPhone) y la red (en el iPhone ya está negro).
+| Prueba | Imagen en el iPhone (luma) |
+|---|---|
+| Antes, con baja latencia (3 veces) | 16 (negro) y cámara atascada |
+| A: sin codificador (`PV_DIAG_NOENCODER`) | 113 (imagen real) |
+| B: codificador sin baja latencia | 135 (imagen real); la Mac la muestra derecha |
+| Versión final, sin variables | 135; 1080p30, latencia total ~50 ms (teléfono 45, red 4), 0 descartes |
 
-**Hipótesis principal:** el codificador por hardware (VideoToolbox) con
-`kVTVideoEncoderSpecification_EnableLowLatencyRateControl`, abierto a la vez que la cámara, deja
-colgado el servicio de medios de iOS. Todas las pruebas lo usaban.
+**Arreglo:** el modo de baja latencia queda apagado siempre (`VideoEncoder.swift`). Se puede
+encender para pruebas con `PV_LOWLATENCY=1`. No mejora la latencia: con él y sin él se miden
+~45 ms en el teléfono.
 
-**Siguiente paso.** La build con estos interruptores ya está instalada en el iPhone. Reinicia el
-iPhone, comprueba que la app Cámara funcione y haz **una** prueba:
-
-```sh
-D=00008120-001A213C0A7BA01E
-# A) cámara sin codificador: ¿cambia la luma en el iPhone?
-xcrun devicectl device process launch --device $D --console \
-  --environment-variables '{"OS_ACTIVITY_DT_MODE":"YES","PV_DIAG_NOENCODER":"1"}' com.angelfernandez.phonevision
-#    Necesita que una computadora conecte (abre PhoneVision en la Mac) para que arranque la cámara.
-#    Busca las líneas "CamDiag luma=…": si la luma se mueve y el ISO cambia, el culpable es el codificador.
-# B) (después de otro reinicio) codificador sin baja latencia:
-#    '{"OS_ACTIVITY_DT_MODE":"YES","PV_DIAG_NOLOWLATENCY":"1"}'
-```
-
-Si A ya sale negro, el problema no es el codificador. Habría que comparar con otra app de terceros
-que use la cámara (FaceTime o WhatsApp en el iPhone) para saber si el teléfono falla solo.
+Falta probar con la cámara real: la rotación en vivo al girar el iPhone, la conexión por cable
+(ese día el iPhone estaba unido a la Mac solo por la red), las fotos, la grabación en el teléfono
+y FaceTime/Zoom con la imagen real.
 
 Interruptores de diagnóstico del iPhone (variables de entorno): `PV_DIAG_NOENCODER`,
-`PV_DIAG_NOLOWLATENCY`, `PV_DIAG_NOPHOTO`, `PV_DIAG_PRESET`, `PV_DIAG_NOCONTROLS`,
-`PV_DIAG_DEFAULTPIXELS` y `PV_FORCE_FORMAT`. En el simulador también existe `-PV_DIAG_ROTATION 90`
-(argumento de arranque).
-
-**Cuidado:** cada prueba fallida deja la cámara del iPhone atascada hasta reiniciarlo. Haz una
-prueba por reinicio.
+`PV_LOWLATENCY`, `PV_DIAG_NOPHOTO`, `PV_DIAG_PRESET`, `PV_DIAG_NOCONTROLS`,
+`PV_DIAG_DEFAULTPIXELS` y `PV_FORCE_FORMAT`. En el simulador también existe `-PV_DIAG_ROTATION 90`.
 
 ## Cambios importantes de hoy
 
