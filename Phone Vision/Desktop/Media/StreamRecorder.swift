@@ -74,6 +74,11 @@ final class StreamRecorder: @unchecked Sendable {
             failure = writer?.error?.localizedDescription ?? failure
             return
         }
+        // A scene that turns the picture (landscape ↔ portrait) cannot go on in the same file.
+        if CVPixelBufferGetWidth(pb) != encodedSize.width || CVPixelBufferGetHeight(pb) != encodedSize.height {
+            failure = "la imagen cambió de tamaño (horizontal/vertical); la grabación se cerró"
+            return
+        }
         if originUs == nil {
             originUs = captureUs
             writer.startSession(atSourceTime: .zero)
@@ -90,7 +95,10 @@ final class StreamRecorder: @unchecked Sendable {
         }
     }
 
+    private var encodedSize = (width: 0, height: 0)
+
     private func openEncoded(width: Int, height: Int) throws {
+        encodedSize = (width, height)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let w = try AVAssetWriter(outputURL: url, fileType: container.fileType)
         let v = AVAssetWriterInput(mediaType: .video, outputSettings: [

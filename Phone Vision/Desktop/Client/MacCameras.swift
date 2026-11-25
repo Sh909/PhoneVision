@@ -66,12 +66,26 @@ final class MacCameras: ObservableObject {
                 switch result {
                 case .success:
                     activeID = d.id
+                    UserDefaults.standard.set(d.id, forKey: "pv.macCamera.last")
                     client?.macCameraOpened(MacCameraInfo(id: d.id, name: d.name, width: dims.width, height: dims.height, fps: fps))
                 case .failure(let e):
                     error = e.localizedDescription
                 }
             }
         }
+    }
+
+    /// For scenes: the last Mac camera used, else the built-in one, else the first. False when
+    /// the Mac has no camera.
+    @discardableResult
+    func openDefault() -> Bool {
+        refresh()
+        let last = UserDefaults.standard.string(forKey: "pv.macCamera.last")
+        guard let d = devices.first(where: { $0.id == last })
+                ?? devices.first(where: { $0.kind == "Integrada" }) ?? devices.first else { return false }
+        if activeID == d.id { return true }
+        use(d)
+        return true
     }
 
     /// Back to the iPhone's picture; the Mac camera is closed.

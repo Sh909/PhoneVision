@@ -18,6 +18,7 @@ final class DesktopModel: ObservableObject {
     let assists = PreviewAssists()
     let background = BackgroundEffects()
     let macCameras = MacCameras()
+    let scenes = Scenes()
 
     @Published private(set) var iphones: [UsbIPhone] = []
     @Published private(set) var trusted: [TrustedPhone] = []
@@ -44,6 +45,7 @@ final class DesktopModel: ObservableObject {
         client.pipeline.analyzer = assists.analyzer
         client.pipeline.background = background.processor
         macCameras.client = client
+        scenes.attach(client: client, macCameras: macCameras)
         client.$mainIsMac.sink { [weak self] mac in self?.background.macSourceActive = mac }.store(in: &bag)
         background.onAuxRequest = { [weak self] r in self?.client.auxRequest = r }
         client.auxRequest = background.auxRequest

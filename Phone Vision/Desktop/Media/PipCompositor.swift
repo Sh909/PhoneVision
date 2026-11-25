@@ -67,6 +67,35 @@ final class PipCompositor: @unchecked Sendable {
         return buffer
     }
 
+    /// A rotated frame made upright (GPU), so everything downstream sees rotation 0.
+    func upright(_ pb: CVPixelBuffer, rotation: Int) -> CVPixelBuffer? {
+        let img = Self.upright(pb, rotation)
+        guard let buffer = makeBuffer(img.extent.size) else { return nil }
+        context.render(img, to: buffer, bounds: img.extent, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        return buffer
+    }
+
+    /// Scene transition: `to` over `from` with opacity `t` (0…1). `from` is fitted into `to`'s
+    /// size (black bars) when the two differ (e.g. landscape Mac → portrait iPhone).
+    func dissolve(from: CVPixelBuffer, to: CVPixelBuffer, t: Double) -> CVPixelBuffer? {
+        let target = CIImage(cvPixelBuffer: to)
+        let canvas = target.extent
+        var source = CIImage(cvPixelBuffer: from)
+        if source.extent.size != canvas.size {
+            let s = min(canvas.width / source.extent.width, canvas.height / source.extent.height)
+            source = source.transformed(by: CGAffineTransform(scaleX: s, y: s))
+            source = source.transformed(by: CGAffineTransform(translationX: (canvas.width - source.extent.width) / 2 - source.extent.minX,
+                                                              y: (canvas.height - source.extent.height) / 2 - source.extent.minY))
+            source = source.composited(over: CIImage(color: .black).cropped(to: canvas))
+        }
+        let mixed = source.applyingFilter("CIDissolveTransition", parameters: [
+            kCIInputTargetImageKey: target, kCIInputTimeKey: min(max(t, 0), 1),
+        ]).cropped(to: canvas)
+        guard let buffer = makeBuffer(canvas.size) else { return nil }
+        context.render(mixed, to: buffer, bounds: canvas, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        return buffer
+    }
+
     private static func upright(_ pb: CVPixelBuffer, _ rotation: Int) -> CIImage {
         let img = CIImage(cvPixelBuffer: pb).oriented(BackgroundProcessor.orientation(rotation))
         return img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))

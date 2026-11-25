@@ -199,3 +199,85 @@ struct PipCard: View {
     }
 }
 #endif
+
+#if os(macOS)
+/// Scene buttons under the preview (fixed height: it never moves the video). ⌘1…⌘9 switch.
+struct SceneBar: View {
+    @ObservedObject var scenes: Scenes
+    @ObservedObject var client: PhoneClient
+    @State private var adding = false
+    @State private var newName = ""
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Escenas").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(scenes.scenes.enumerated()), id: \.element.id) { i, s in
+                        sceneButton(s, index: i)
+                    }
+                    Button { newName = ""; adding = true } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless)
+                        .help("Guardar lo que se ve ahora como escena")
+                        .popover(isPresented: $adding) { addPopover }
+                }
+                .padding(.vertical, 2)
+            }
+            if let m = scenes.message {
+                Text(m).font(.caption).foregroundStyle(.orange).lineLimit(1).frame(maxWidth: 260, alignment: .trailing)
+            }
+            EqualSegments(options: SceneTransition.allCases, selection: $scenes.transition) { $0.rawValue }
+                .frame(width: 150)
+                .help("Cómo cambia la imagen entre escenas")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    @ViewBuilder
+    private func sceneButton(_ s: SceneLayout, index i: Int) -> some View {
+        let live = scenes.isLive(s)
+        let button = Button { scenes.activate(s) } label: {
+            HStack(spacing: 6) {
+                Text(s.name).lineLimit(1)
+                if i < 9 { Text("⌘\(i + 1)").font(.caption2.monospacedDigit()).foregroundStyle(live ? .white.opacity(0.8) : .secondary) }
+            }
+            .padding(.horizontal, 10).frame(height: 26)
+            .foregroundStyle(live ? Color.white : Color.primary)
+            .background(live ? Color.accentColor : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(s.name)
+        .contextMenu {
+            Button("Actualizar con lo que se ve ahora") { scenes.updateWithCurrent(s) }
+            Button("Eliminar", role: .destructive) { scenes.delete(s) }
+        }
+        if i < 9 {
+            button.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+        } else {
+            button
+        }
+    }
+
+    private var addPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Nueva escena con lo que se ve ahora").font(.headline)
+            TextField("Nombre", text: $newName).textFieldStyle(.roundedBorder).frame(width: 220)
+                .onSubmit { save() }
+            HStack {
+                Spacer()
+                Button("Cancelar") { adding = false }
+                Button("Guardar") { save() }.buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(14)
+    }
+
+    private func save() {
+        scenes.saveCurrent(name: newName)
+        adding = false
+    }
+}
+#endif

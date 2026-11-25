@@ -54,7 +54,11 @@ struct DesktopRootView: View {
             DeviceSidebar(model: model, client: model.client, macCameras: model.macCameras)
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
         } detail: {
-            PreviewArea(client: client, assists: model.assists, background: model.background)
+            VStack(spacing: 0) {
+                PreviewArea(client: client, assists: model.assists, background: model.background)
+                Divider()
+                SceneBar(scenes: model.scenes, client: client)
+            }
                 .inspector(isPresented: $showInspector) {
                     VStack(spacing: 0) {
                         InspectorTabBar(selection: $tab)
@@ -293,7 +297,8 @@ struct PreviewArea: View {
         ZStack {
             // With a background effect the frames arrive already upright (rotation 0); the sensor
             // rotation is still what maps clicks to the camera.
-            VideoSurface(pipeline: client.pipeline, rotation: background.active || client.pip.enabled ? 0 : rotation, mirror: assists.mirror) { p, size in tapped(p, size) }
+            // Frames reach the screen already upright (see MediaPipeline.display).
+            VideoSurface(pipeline: client.pipeline, rotation: 0, mirror: assists.mirror) { p, size in tapped(p, size) }
             if let s = client.displayStream {
                 GuidesOverlay(assists: assists, telemetry: client.telemetry, stream: s, rotation: rotation)
             } else {

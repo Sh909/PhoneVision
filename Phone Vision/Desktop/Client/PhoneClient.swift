@@ -103,7 +103,7 @@ final class PhoneClient: ObservableObject {
             guard pip != oldValue else { return }
             settings.pip = pip
             pipeline.pip = pip
-            if pip.enabled != oldValue.enabled, capture.pcRecording != nil { stopPcRecording(reason: "cambió la composición") }
+            if pip.enabled != oldValue.enabled { stopPassthroughRecording("cambió la composición") }
         }
     }
 
@@ -135,10 +135,16 @@ final class PhoneClient: ObservableObject {
         localStatsTimer = nil
     }
 
+    /// A recording that copies the iPhone's stream cannot follow a scene change; a re-encoded
+    /// one (what is on screen) goes on, unless the picture changes size (checked per frame).
+    private func stopPassthroughRecording(_ reason: String) {
+        if let r = pipeline.recorder, !r.reencode { stopPcRecording(reason: reason) }
+    }
+
     /// Chooses the main picture. A running Mac recording is closed (it would mix both).
     func setMain(mac: Bool) {
         guard mac != mainIsMac, !mac || macCamera != nil else { return }
-        if capture.pcRecording != nil { stopPcRecording(reason: "cambió la fuente de video") }
+        stopPassthroughRecording("cambió la fuente de video")
         mainIsMac = mac
         pipeline.isMacSource = mac
     }
@@ -445,6 +451,7 @@ final class PhoneClient: ObservableObject {
     /// Overlay numbers (and the optional stats file). Runs with the iPhone connection, and on
     /// its own while a Mac camera is the picture without an iPhone.
     private func refreshStats() {
+        if let f = pipeline.recorder?.failure { stopPcRecording(reason: f) }
         let snapshot = pipeline.snapshot(phone: lastStatus)
         if snapshot != telemetry.stats { telemetry.stats = snapshot }
         if let path = ProcessInfo.processInfo.environment["PHONEVISION_STATS_FILE"] {
@@ -638,8 +645,9 @@ final class PhoneClient: ObservableObject {
         // Background effect on, or the Mac camera: record what is shown (re-encoded H.264).
         let effect = pipeline.background?.isActive == true
         let reencode = effect || mac || composed
-        // Processed / composed frames are already upright; raw Mac camera frames only need the user's turn.
-        let rotation = reencode ? (effect || composed ? 0 : userRotation % 360) : ((s?.sensorOrientation ?? 0) + userRotation) % 360
+        // Re-encoded frames are already upright (the pipeline turns them); a copied iPhone stream
+        // carries the turn as a playback hint.
+        let rotation = reencode ? 0 : ((s?.sensorOrientation ?? 0) + userRotation) % 360
         pipeline.recorder = StreamRecorder(url: url, codec: s?.codec ?? .h264, container: container,
                                            rotation: rotation, audio: spec,
                                            reencode: reencode, bitrate: max(8_000_000, s?.bitrateBps ?? 0))

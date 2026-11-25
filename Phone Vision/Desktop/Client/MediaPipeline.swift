@@ -54,6 +54,11 @@ final class MediaPipeline: @unchecked Sendable {
     /// Latest frame of the second source (picture in picture), with its rotation and arrival time.
     private var pipFrame: (buffer: CVPixelBuffer, rotation: Int, us: Int64)?
     private let compositor = PipCompositor()
+    /// Scene transition: the last frame before the switch, faded into the new source.
+    private var transitionFrom: CVPixelBuffer?
+    private var transitionBeganUs: Int64 = 0
+    private var transitionStartUs: Int64?
+    private var transitionUs: Int64 = 400_000
     /// Virtual camera sink; frames are pushed upright (sensor + user rotation).
     var vcam: VirtualCameraFeeder?
     /// Focus peaking / zebras / histogram (preview only).
@@ -66,9 +71,28 @@ final class MediaPipeline: @unchecked Sendable {
     var isMacSource: Bool {
         get { lock.lock(); defer { lock.unlock() }; return macSource }
         set {
-            lock.lock(); macSource = newValue; pipFrame = nil; lock.unlock()
-            flushDisplay()
+            lock.lock()
+            macSource = newValue
+            pipFrame = nil
+            let fading = transitionFrom != nil
+            lock.unlock()
+            if !fading { flushDisplay() }   // a fade keeps the old picture until the new one arrives
         }
+    }
+
+    /// Starts a fade from what is on screen now; it runs over the first frames of the new
+    /// layout (a Mac camera that is still opening does not eat the fade).
+    func beginTransition(ms: Int) {
+        lock.lock()
+        let now = monotonicTimeUs()
+        // A pending fade (camera still opening) keeps its original picture.
+        if transitionFrom == nil || now - transitionBeganUs > 3_000_000 {
+            transitionFrom = latestFrame
+            transitionBeganUs = now
+        }
+        transitionStartUs = nil
+        transitionUs = Int64(max(ms, 1)) * 1000
+        lock.unlock()
     }
 
     /// Picture in picture: the source that is not the main one goes in a corner window.
@@ -246,6 +270,26 @@ final class MediaPipeline: @unchecked Sendable {
                                                                  pipRotation: second?.rotation ?? 0, settings: pipConfig) {
             pb = composed
             rotation = 0
+        }
+        // Upright here (GPU) instead of rotating on screen: the fade, the webcam and the
+        // recording then always get the same orientation as the preview.
+        if rotation % 360 != 0, let up = compositor.upright(pb, rotation: rotation) {
+            pb = up
+            rotation = 0
+        }
+        lock.lock()
+        let from = transitionFrom
+        if from != nil && transitionStartUs == nil { transitionStartUs = monotonicTimeUs() }
+        let start = transitionStartUs ?? 0, length = transitionUs, began = transitionBeganUs
+        lock.unlock()
+        if let from {
+            let elapsed = monotonicTimeUs() - start
+            if elapsed < length && monotonicTimeUs() - began < 3_000_000,
+               let mixed = compositor.dissolve(from: from, to: pb, t: Double(elapsed) / Double(length)) {
+                pb = mixed
+            } else {
+                lock.lock(); transitionFrom = nil; transitionStartUs = nil; lock.unlock()
+            }
         }
         let now = monotonicTimeUs()   // after processing: the latency includes the effect
         lock.lock()

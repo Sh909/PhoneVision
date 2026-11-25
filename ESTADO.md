@@ -163,6 +163,21 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
 - Imagen en imagen probada con el iPhone 15 real: Mac principal + iPhone en ventana y al revés,
   30 fps; grabación 1080×1920 H.264 con audio.
 
+## Escenas (25/11)
+
+- Barra **Escenas** bajo la vista previa (`Scenes`, `SceneBar`): cada escena guarda la fuente
+  principal y la imagen en imagen. De serie: «iPhone», «Mac», «iPhone + Mac», «Mac + iPhone».
+  Clic o ⌘1…⌘9; «+» guarda lo que se ve; menú contextual: actualizar o eliminar. Transición
+  **Corte** o **Fundido** (400 ms, `CIDissolveTransition`). Guardadas en `pv.scenes`.
+- Una escena que necesita la cámara de la Mac la abre sola (la última usada, si no la integrada) y
+  se aplica cuando llega su primer fotograma; el fundido espera a ese fotograma.
+- La imagen sale siempre derecha del proceso (`PipCompositor.upright`, GPU): la vista previa ya no
+  gira la capa. Con el iPhone 15 real en vertical: 30 fps, 53,7 ms en total (iPhone 47,5 ms).
+- Grabación entre escenas: si se está recodificando y el tamaño no cambia, sigue; si la imagen pasa
+  de vertical a horizontal (o se grababa copiando el stream del iPhone) se cierra con aviso.
+- Limitación: sin un lienzo de tamaño fijo, iPhone vertical ↔ Mac horizontal cambia el tamaño de la
+  salida (el fundido encaja la imagen anterior con bandas negras). Siguiente paso: lienzo fijo.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.
