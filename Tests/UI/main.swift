@@ -30,7 +30,10 @@ func all(_ e: AXUIElement, depth: Int = 0, into out: inout [AXUIElement]) {
     for k in kids { all(k, depth: depth + 1, into: &out) }
 }
 
-guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.angelfernandez.phonevision").first else {
+// PVUI_PID picks one instance when several are open (e.g. one run from Xcode).
+let candidates = NSRunningApplication.runningApplications(withBundleIdentifier: "com.angelfernandez.phonevision")
+let wantedPid = ProcessInfo.processInfo.environment["PVUI_PID"].flatMap { Int32($0) }
+guard let app = candidates.first(where: { wantedPid == nil || $0.processIdentifier == wantedPid }) else {
     print("PhoneVision not running"); exit(1)
 }
 app.activate()
@@ -51,6 +54,34 @@ func textPositions() -> [String: CGFloat] {
     for e in elements() where role(e) == kAXStaticTextRole {
         let t = label(e)
         if !t.isEmpty, let p = point(e), d[t] == nil, t.count < 40, !t.contains(where: \.isNumber) { d[t] = p.y }
+    }
+    return d
+}
+
+/// Tabs / segmented options (radio buttons): label → frame.
+func radioFrames() -> [String: CGRect] {
+    var d: [String: CGRect] = [:]
+    let tabs: Set<String> = ["Video", "Cámara", "Guías", "Capturar", "Audio"]
+    for e in elements() where role(e) == kAXRadioButtonRole || (role(e) == kAXButtonRole && tabs.contains(label(e))) {
+        if let p = point(e), let s = size(e) { d[label(e) + "#\(d.count)"] = CGRect(origin: p, size: s) }
+    }
+    return d
+}
+
+/// Every visible control and label (texts with digits excluded: their content changes) → frame.
+func allFrames() -> [String: CGRect] {
+    var d: [String: CGRect] = [:]
+    let roles: Set<String> = [kAXButtonRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXCheckBoxRole, kAXStaticTextRole,
+                              kAXSliderRole, kAXTextFieldRole]
+    for e in elements() where roles.contains(role(e)) {
+        let l = label(e)
+        if role(e) == kAXStaticTextRole && l.contains(where: \.isNumber) { continue }
+        guard let p = point(e), let s = size(e) else { continue }
+        var key = role(e) + ":" + l
+        var n = 0
+        while d[key + "#\(n)"] != nil { n += 1 }
+        key += "#\(n)"
+        d[key] = CGRect(origin: p, size: s)
     }
     return d
 }
@@ -98,6 +129,10 @@ case "drag":
     post(.leftMouseDown, CGPoint(x: x(cur), y: y)); Thread.sleep(forTimeInterval: 0.05)
     let steps = Int(secs * 40)
     var samples: [(t: Double, want: Double, got: Double, sx: CGFloat, sy: CGFloat)] = []
+    let radios0 = radioFrames()
+    let all0 = allFrames()
+    var anyMoved: [String: CGFloat] = [:]
+    var radioMoves: [String: CGFloat] = [:]
     let t0 = Date()
     for i in 0...steps {
         let f = cur + (from - cur) * 0 + (to - from) * Double(i) / Double(steps) + (i == 0 ? from - cur : 0) * 0
@@ -106,6 +141,20 @@ case "drag":
         post(.leftMouseDragged, CGPoint(x: x(ff), y: y))
         Thread.sleep(forTimeInterval: secs / Double(steps))
         list = sliders()
+        if i % 4 == 0 {
+            for (k, f) in radioFrames() {
+                guard let f0 = radios0[k] else { radioMoves[k, default: 0] = 999; continue }
+                let dmax = max(abs(f.minX - f0.minX), abs(f.minY - f0.minY), abs(f.width - f0.width), abs(f.height - f0.height))
+                if dmax > 0.5 { radioMoves[k] = max(radioMoves[k] ?? 0, dmax) }
+            }
+            if radioFrames().count != radios0.count { radioMoves["(número de pestañas cambió)"] = 999 }
+            for (k, f) in allFrames() {
+                guard let f0 = all0[k] else { continue }
+                if k.hasPrefix(kAXSliderRole) && k.contains("#\(idx)") { continue }
+                let dmax = max(abs(f.minX - f0.minX), abs(f.minY - f0.minY), abs(f.width - f0.width), abs(f.height - f0.height))
+                if dmax > 0.5 { anyMoved[k] = max(anyMoved[k] ?? 0, dmax) }
+            }
+        }
         if idx < list.count, let v = number(list[idx], kAXValueAttribute), let pp = point(list[idx]) {
             samples.append((Date().timeIntervalSince(t0), lo + ff * (hi - lo), v, pp.x, pp.y))
         }
@@ -137,6 +186,8 @@ case "drag":
     print(String(format: "  after release: final %.4g (wanted %.4g), max deviation %.1f%%", final, lo + to * range, afterJump * 100),
           "values:", after.map { String(format: "%.3g", $0) }.joined(separator: " "))
     print("  texts that moved:", shifted.isEmpty ? "none" : shifted.joined(separator: ", "))
+    print("  any element that moved:", anyMoved.isEmpty ? "none" : anyMoved.map { "\($0.key) \(Int($0.value))pt" }.sorted().prefix(8).joined(separator: ", "))
+    print("  tabs/segments that moved:", radioMoves.isEmpty ? "none" : radioMoves.map { "\($0.key) \(Int($0.value))pt" }.sorted().joined(separator: ", "))
     if CommandLine.arguments.contains("-v") {
         for smp in samples where Int(smp.t * 10) % 3 == 0 {
             print(String(format: "   t=%.2f want=%.3g got=%.3g slider at (%.1f, %.1f)", smp.t, smp.want, smp.got, smp.sx, smp.sy))

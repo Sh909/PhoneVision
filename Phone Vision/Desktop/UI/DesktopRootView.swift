@@ -57,12 +57,9 @@ struct DesktopRootView: View {
             PreviewArea(client: client, assists: model.assists)
                 .inspector(isPresented: $showInspector) {
                     VStack(spacing: 0) {
-                        Picker("", selection: $tab) {
-                            ForEach(InspectorTab.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .padding(10)
+                        InspectorTabBar(selection: $tab)
+                            .equatable()
+                            .padding(10)
                         Divider()
                         ScrollView {
                             Group {
@@ -112,6 +109,38 @@ struct DesktopRootView: View {
         .sheet(isPresented: Binding(get: { client.pinPrompt != nil }, set: { if !$0 { client.submitPin(nil) } })) {
             PinSheet(phone: client.pinPrompt ?? "") { client.submitPin($0) }
         }
+    }
+}
+
+/// Equal-width tab bar for the inspector. Replaces the AppKit segmented control, which
+/// recomputed its segment widths on every redraw and made the tabs shift while dragging
+/// sliders. Its own view with only the selection as input, so state changes elsewhere do not
+/// redraw it.
+struct InspectorTabBar: View, Equatable {
+    @Binding var selection: InspectorTab
+
+    static func == (a: InspectorTabBar, b: InspectorTabBar) -> Bool { a.selection == b.selection }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(InspectorTab.allCases) { t in
+                let selected = t == selection
+                Button { selection = t } label: {
+                    Text(t.rawValue)
+                        .font(.callout)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 22)
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.rawValue)
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+        }
+        .padding(2)
+        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }
 
