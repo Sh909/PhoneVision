@@ -193,6 +193,10 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
   reloj de la Mac (video y audio del iPhone convertidos con la sincronización de reloj).
   Probado con el iPhone 15: 27 s a 1920×1080, 29,3 fps, con audio, iPhone → Mac + iPhone → Mac →
   iPhone; con lienzo 1920×1080 desenfocado: 30 fps y 55 ms (1 ms más que sin lienzo).
+- **Webcam virtual con lienzo (iPhone 15 real):** un cliente de prueba que abre «PhoneVision Camera»
+  como lo hace Zoom recibió 1920×1080 a 30 fps constantes durante 32 s cambiando iPhone → Mac +
+  iPhone → Mac → iPhone (hueco máximo 39 ms), con cada escena correcta; FaceTime la muestra bien.
+  Zoom no está instalado en esta Mac: sin probar en Zoom.
 
 ## Cambios importantes de hoy
 
