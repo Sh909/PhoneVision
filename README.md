@@ -159,6 +159,6 @@ App de Mac (Xcode → Scheme → Run → Environment):
 | `PHONEVISION_INSTALL_VCAM=1` / `PHONEVISION_VCAM=1` | Pide instalar la webcam virtual / la activa al arrancar |
 
 App del iPhone: `PV_LOWLATENCY=1`, `PV_DIAG_NOENCODER`, `PV_DIAG_NOPHOTO`, `PV_DIAG_PRESET`,
-`PV_DIAG_NOCONTROLS`, `PV_DIAG_DEFAULTPIXELS`, `PV_FORCE_FORMAT`. Los registros `CamDiag` muestran la
+`PV_DIAG_NOCONTROLS`, `PV_DIAG_DEFAULTPIXELS`, `PV_FORCE_FORMAT`, `PV_DIAG_CLOCK` (desfase del reloj de la cámara). Los registros `CamDiag` muestran la
 luminancia del fotograma crudo y el estado de la cámara. En el simulador también existe
 `-PV_DIAG_ROTATION 90`.

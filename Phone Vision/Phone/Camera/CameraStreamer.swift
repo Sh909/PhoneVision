@@ -76,6 +76,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
     private let pattern = TestPattern()
     private var diagFrames = 0
     private let diagNoEncoder = ProcessInfo.processInfo.environment["PV_DIAG_NOENCODER"] == "1"
+    private let diagClock = ProcessInfo.processInfo.environment["PV_DIAG_CLOCK"] == "1"
 
     /// Every ~2 s: brightness of the raw camera frame and the iOS camera state (diagnostics).
     private func logCameraDiagnostics(_ pb: CVPixelBuffer) {
@@ -1025,6 +1026,20 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
 
 // MARK: - Sample buffers
 
+extension CameraStreamer {
+    /// Capture timestamps are on the session's clock, which can be the audio device's clock
+    /// (it drifts from the host clock: after hours, tens of ms, and the Mac then showed a
+    /// negative latency). Converted to the host clock, the one `monotonicTimeUs()` and the
+    /// Mac's clock sync use.
+    func hostTime(_ t: CMTime) -> CMTime {
+        guard t.isNumeric, let clock = session.synchronizationClock else { return t }
+        let host = CMClockGetHostTimeClock()
+        if clock === host { return t }
+        let converted = CMSyncConvertTime(t, from: clock, to: host)
+        return converted.isNumeric ? converted : t
+    }
+}
+
 extension CameraStreamer: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         if output === videoOutput {
@@ -1037,15 +1052,22 @@ extension CameraStreamer: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptur
             diagFrames += 1
             if diagFrames % 60 == 1 { logCameraDiagnostics(pb) }
             rec?.append(pb, time: pts)
-            if !diagNoEncoder { enc?.encode(pb, captureTime: pts) }
-            aux.submitVideo(pb, pts: pts, rotation: rotation)
+            // The Mac measures latency and matches masks against its host clock: send host time.
+            // (The phone recording keeps the session clock, shared by its video and audio.)
+            let host = hostTime(pts)
+            if diagClock && diagFrames % 300 == 1 {
+                // PV_DIAG_CLOCK=1: how far the session clock is from the host clock.
+                print("ClockDiag hostClock=\(session.synchronizationClock === CMClockGetHostTimeClock()) offsetMs=\(String(format: "%.3f", (host.seconds - pts.seconds) * 1000)) frames=\(diagFrames)")
+            }
+            if !diagNoEncoder { enc?.encode(pb, captureTime: host) }
+            aux.submitVideo(pb, pts: host, rotation: rotation)
         } else {
             pipelineLock.lock()
             let enc = audioEncoder
             let rec = recorderRef
             pipelineLock.unlock()
             rec?.appendAudio(sampleBuffer)
-            enc?.encode(sampleBuffer)
+            enc?.encode(sampleBuffer, hostTime: hostTime(CMSampleBufferGetPresentationTimeStamp(sampleBuffer)))
         }
     }
 }
@@ -1055,7 +1077,7 @@ extension CameraStreamer: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptur
 extension CameraStreamer: AVCaptureDepthDataOutputDelegate {
     func depthDataOutput(_ output: AVCaptureDepthDataOutput, didOutput depthData: AVDepthData, timestamp: CMTime,
                          connection: AVCaptureConnection) {
-        aux.submitDepth(depthData, timestamp: timestamp)
+        aux.submitDepth(depthData, timestamp: hostTime(timestamp))
     }
 }
 #endif

@@ -34,7 +34,9 @@ final class AudioEncoder: @unchecked Sendable {
         outputFormat = AVAudioFormat(streamDescription: &asbd)!
     }
 
-    func encode(_ sampleBuffer: CMSampleBuffer) {
+    /// `hostTime`: the buffer's time on the host clock when the caller had to convert it
+    /// (a capture session may run on the audio device's clock).
+    func encode(_ sampleBuffer: CMSampleBuffer, hostTime: CMTime? = nil) {
         guard let fd = CMSampleBufferGetFormatDescription(sampleBuffer),
               let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(fd) else { return }
         var asbd = asbdPtr.pointee
@@ -50,7 +52,7 @@ final class AudioEncoder: @unchecked Sendable {
         pcm.frameLength = frames
         guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sampleBuffer, at: 0, frameCount: Int32(frames),
                                                            into: pcm.mutableAudioBufferList) == noErr else { return }
-        let ptsUs = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).safeMicroseconds
+        let ptsUs = (hostTime ?? CMSampleBufferGetPresentationTimeStamp(sampleBuffer)).safeMicroseconds
         encode(pcm, ptsUs: ptsUs)
     }
 

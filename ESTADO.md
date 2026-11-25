@@ -152,6 +152,17 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
   configuración completa al reconectar y pisaba los 30 fps. Ahora al reconectar solo se guarda la
   lente; la configuración completa solo con «Aplicar» o un preset. Restaurado a 30 fps.
 
+## Latencia negativa (25/11)
+
+- Con la app del iPhone abierta durante horas, la Mac mostraba latencia negativa (-16 a -22 ms).
+  Causa medida con `PV_DIAG_CLOCK=1`: el reloj de la sesión de cámara del iPhone no es el del
+  sistema (con micrófono suele ser el del audio) y deriva ~0,09 ms cada 10 s (~34 ms/hora).
+- Arreglo: `CameraStreamer.hostTime` convierte con `CMSyncConvertTime` al reloj del sistema el tiempo
+  de captura del video, el audio y la profundidad que se envían a la Mac. La grabación del iPhone
+  sigue con el reloj de la sesión (video y audio juntos). Probado: iPhone 52 ms, total 58 ms.
+- Imagen en imagen probada con el iPhone 15 real: Mac principal + iPhone en ventana y al revés,
+  30 fps; grabación 1080×1920 H.264 con audio.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.
