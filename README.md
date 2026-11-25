@@ -125,8 +125,9 @@ extensión, macOS pide aprobarla otra vez.
   micrófono real y la cámara frontal. Falta: la webcam dentro de Zoom u OBS.
 - El Retrato de iOS solo existe en la cámara frontal, así que se quitó. En su lugar está el **fondo
   de la Mac** (segmentación de personas de Vision + Core Image): medido aparte, 1080p tarda ~3,5 ms
-  en Rápida y ~9 ms en Equilibrada; 4K, ~8 y ~25 ms. Probado con el patrón del simulador (vista
-  previa derecha, grabación 1080×1920 H.264 + AAC a 30 fps); falta verlo con una persona real.
+  en Rápida y ~9 ms en Equilibrada; 4K, ~8 y ~25 ms. Probado con el iPhone 15 por cable con una persona:
+  desenfoque, verde croma e imagen recortan bien (incluidas las manos), 30 fps, 12–24 ms por
+  fotograma y ~65–76 ms de latencia total (+~25 ms). Grabación con fondo: 1080×1920 H.264 + AAC.
   El formato 720p de la webcam no quedó comprobado.
 - **El modo de baja latencia del codificador de VideoToolbox está apagado.** En el iPhone 15 con
   iOS 27 dejaba la cámara en negro para todas las apps hasta reiniciar (ver `ESTADO.md`). Sin él, la

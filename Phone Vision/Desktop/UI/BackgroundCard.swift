@@ -8,11 +8,9 @@ struct BackgroundCard: View {
 
     var body: some View {
         Card(title: "Fondo") {
-            Picker("Fondo", selection: $fx.mode) {
-                ForEach(BackgroundMode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            // Own equal-width segments: the AppKit segmented control re-measures its segments
+            // when the content changes and pushed the whole inspector wider.
+            EqualSegments(options: BackgroundMode.allCases, selection: $fx.mode) { $0.rawValue }
 
             switch fx.mode {
             case .off:
@@ -54,10 +52,10 @@ struct BackgroundCard: View {
 
             if fx.mode != .off {
                 LabeledSlider(title: "Bordes suaves", value: float($fx.edgeSoftness), range: 0...1) { "\(Int(($0 * 100).rounded())) %" }
-                Picker("Calidad", selection: $fx.quality) {
-                    ForEach(SegmentationQuality.allCases) { Text($0.rawValue).tag($0) }
+                HStack(spacing: 10) {
+                    Text("Calidad")
+                    EqualSegments(options: SegmentationQuality.allCases, selection: $fx.quality) { $0.rawValue }
                 }
-                .pickerStyle(.segmented)
                 ProcessingTime(fx: fx)
             }
         }
@@ -65,6 +63,37 @@ struct BackgroundCard: View {
 
     private func float(_ b: Binding<Double>) -> Binding<Float> {
         Binding(get: { Float(b.wrappedValue) }, set: { b.wrappedValue = Double($0) })
+    }
+}
+
+/// Fixed, equal-width segmented choice (never changes its size or the panel's).
+struct EqualSegments<T: Hashable>: View {
+    let options: [T]
+    @Binding var selection: T
+    let title: (T) -> String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { o in
+                let selected = o == selection
+                Button { selection = o } label: {
+                    Text(title(o))
+                        .font(.callout)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 22)
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title(o))
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+        }
+        .padding(2)
+        .frame(maxWidth: .infinity)
+        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }
 

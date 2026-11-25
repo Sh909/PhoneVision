@@ -67,7 +67,11 @@ Interruptores de diagnóstico del iPhone (variables de entorno): `PV_DIAG_NOENCO
   vista previa, la webcam virtual, el analizador y la grabación. `StreamRecorder` tiene un modo
   `reencode` (H.264, ≥ 8 Mbps) que se elige al empezar a grabar si el efecto está activo.
 - Medido: 1080p 3,5 ms (Rápida) / 9 ms (Equilibrada); 4K 8 / 25 ms. En la app (Debug) ~20 ms y 30 fps.
-- Falta: probarlo con una persona delante de la cámara real.
+- Probado con el iPhone 15 real por cable: desenfoque, verde croma e imagen recortan bien a la persona
+  (manos incluidas). 30 fps; Equilibrada ~19–24 ms y Rápida ~12,5 ms por fotograma; latencia total
+  74–76 ms (Equilibrada) y 64 ms (Rápida), frente a ~50 ms sin efecto.
+- Arreglado: el selector segmentado del sistema ensanchaba el panel al cambiar de modo; ahora usa
+  `EqualSegments` (segmentos fijos, como la barra de pestañas).
 
 ## Cambios importantes de hoy
 
