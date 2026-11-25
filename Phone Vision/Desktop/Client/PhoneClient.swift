@@ -69,6 +69,11 @@ struct AudioUIState: Equatable {
     var error: String?
 }
 
+enum VideoSource: Equatable {
+    case phone
+    case mac(id: String, name: String, width: Int, height: Int, fps: Int)
+}
+
 /// Mac side of a session with one iPhone. State lives on the
 /// main actor; media runs in `MediaPipeline`.
 @MainActor
@@ -80,6 +85,37 @@ final class PhoneClient: ObservableObject {
     @Published private(set) var phoneId: String?
     @Published private(set) var transport: LinkTransport?
     @Published private(set) var stream: StreamStarted?
+    /// What is on screen: the iPhone, or a camera of this Mac.
+    @Published private(set) var videoSource: VideoSource = .phone
+
+    /// Switches the picture source. A running Mac recording is closed (it would mix both).
+    func setVideoSource(_ source: VideoSource) {
+        guard source != videoSource else { return }
+        if capture.pcRecording != nil { stopPcRecording(reason: "cambió la fuente de video") }
+        videoSource = source
+        pipeline.isMacSource = source != .phone
+        localStatsTimer?.invalidate()
+        localStatsTimer = nil
+        if source != .phone {
+            localStatsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, tickTimer?.isValid != true else { return } // while tick() runs, it does it
+                    refreshStats()
+                }
+            }
+        }
+    }
+
+    /// Stream description of what is on screen (for guides, overlays, tap mapping).
+    var displayStream: StreamStarted? {
+        switch videoSource {
+        case .phone:
+            return stream
+        case .mac(_, _, let w, let h, let fps):
+            return StreamStarted(codec: .h264, width: w, height: h, fps: fps, bitrateBps: 0,
+                                 sensorOrientation: 0, cameraId: "", lensFacing: "external")
+        }
+    }
     @Published private(set) var error: String?
     @Published var notice: String?
     /// High-frequency values (stats every second, tilt ~10 Hz) live in their own object so only
@@ -103,6 +139,7 @@ final class PhoneClient: ObservableObject {
     private var userClosed = true
     private var reconnectTask: Task<Void, Never>?
     private var tickTimer: Timer?
+    private var localStatsTimer: Timer?
     private var pingId: Int64 = 0
     private var lastControlsSent = Date.distantPast
     private var lastStatus: DeviceStatus?
@@ -360,6 +397,12 @@ final class PhoneClient: ObservableObject {
         }
         pingId += 1
         c.sendControl(.ping(Ping(id: pingId, senderTimeUs: monotonicTimeUs())))
+        refreshStats()
+    }
+
+    /// Overlay numbers (and the optional stats file). Runs with the iPhone connection, and on
+    /// its own while a Mac camera is the picture without an iPhone.
+    private func refreshStats() {
         let snapshot = pipeline.snapshot(phone: lastStatus)
         if snapshot != telemetry.stats { telemetry.stats = snapshot }
         if let path = ProcessInfo.processInfo.environment["PHONEVISION_STATS_FILE"] {
@@ -539,18 +582,24 @@ final class PhoneClient: ObservableObject {
     }
 
     func startPcRecording(_ container: RecordContainer) {
-        guard let s = stream, pipeline.recorder == nil else { return }
+        guard pipeline.recorder == nil, videoSource != .phone || stream != nil else { return }
+        let mac = videoSource != .phone
+        let s = stream
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd_HHmmss"
         let dir = settings.videosDir
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = FileReceiver.uniqueTarget(dir, "PV_MAC_\(f.string(from: Date())).\(container.ext)")
-        let spec = audio.active ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
-        // Background effect on: record what is shown (processed frames, re-encoded H.264).
-        let reencode = pipeline.background?.isActive == true
-        pipeline.recorder = StreamRecorder(url: url, codec: s.codec, container: container,
-                                           rotation: (s.sensorOrientation + userRotation) % 360, audio: spec,
-                                           reencode: reencode, bitrate: max(8_000_000, s.bitrateBps))
+        // The iPhone's audio has the iPhone's clock: only with the iPhone's picture.
+        let spec = audio.active && !mac ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
+        // Background effect on, or the Mac camera: record what is shown (re-encoded H.264).
+        let effect = pipeline.background?.isActive == true
+        let reencode = effect || mac
+        // Processed frames are already upright; raw Mac camera frames only need the user's turn.
+        let rotation = reencode ? (effect ? 0 : userRotation % 360) : ((s?.sensorOrientation ?? 0) + userRotation) % 360
+        pipeline.recorder = StreamRecorder(url: url, codec: s?.codec ?? .h264, container: container,
+                                           rotation: rotation, audio: spec,
+                                           reencode: reencode, bitrate: max(8_000_000, s?.bitrateBps ?? 0))
         capture.pcRecording = PcRecording(url: url, startedAt: Date())
         send(.requestKeyframe) // the file starts without waiting for the next GOP
     }

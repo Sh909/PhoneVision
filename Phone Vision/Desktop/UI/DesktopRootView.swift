@@ -51,7 +51,7 @@ struct DesktopRootView: View {
 
     var body: some View {
         NavigationSplitView {
-            DeviceSidebar(model: model, client: model.client)
+            DeviceSidebar(model: model, client: model.client, macCameras: model.macCameras)
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
         } detail: {
             PreviewArea(client: client, assists: model.assists, background: model.background)
@@ -86,7 +86,7 @@ struct DesktopRootView: View {
             ToolbarItemGroup {
                 Button { client.takePhoto(destination: .desktop, burst: 1, timerSeconds: 0) } label: {
                     Label("Foto", systemImage: "camera")
-                }.disabled(client.stream == nil)
+                }.disabled(client.stream == nil || client.videoSource != .phone)
                 Button {
                     if client.capture.pcRecording != nil { client.stopPcRecording() } else { client.startPcRecording(.mp4) }
                 } label: {
@@ -94,9 +94,9 @@ struct DesktopRootView: View {
                           systemImage: client.capture.pcRecording != nil ? "stop.circle.fill" : "record.circle")
                 }
                 .tint(client.capture.pcRecording != nil ? .red : nil)
-                .disabled(client.stream == nil)
+                .disabled(client.displayStream == nil)
                 Button { client.rotate() } label: { Label("Girar 90°", systemImage: "rotate.right") }
-                    .disabled(client.stream == nil)
+                    .disabled(client.displayStream == nil)
                 Button {
                     if model.vcam.install == .installed { model.vcam.enabled.toggle() } else { tab = .capture; showInspector = true }
                 } label: {
@@ -178,9 +178,25 @@ struct PinSheet: View {
 struct DeviceSidebar: View {
     @ObservedObject var model: DesktopModel
     @ObservedObject var client: PhoneClient
+    @ObservedObject var macCameras: MacCameras
 
     var body: some View {
         List {
+            Section("Cámaras de la Mac") {
+                if macCameras.devices.isEmpty {
+                    Text("No hay cámaras conectadas").foregroundStyle(.secondary).font(.callout)
+                }
+                ForEach(macCameras.devices) { d in
+                    DeviceRow(symbol: d.kind == "Integrada" ? "laptopcomputer" : "web.camera", title: d.name,
+                              subtitle: macCameras.startingID == d.id ? "Abriendo…" : d.kind,
+                              current: macCameras.activeID == d.id, enabled: macCameras.startingID == nil,
+                              actionTitle: "Usar") { macCameras.use(d) }
+                }
+                if macCameras.activeID != nil {
+                    Button("Volver al iPhone") { macCameras.stop() }
+                }
+                if let e = macCameras.error { Text(e).font(.caption).foregroundStyle(.orange) }
+            }
             Section("Por cable") {
                 if model.iphones.isEmpty {
                     Text("Conecta el iPhone con un cable").foregroundStyle(.secondary).font(.callout)
@@ -241,6 +257,7 @@ struct DeviceRow: View {
     let subtitle: String
     let current: Bool
     var enabled = true
+    var actionTitle = "Conectar"
     let connect: () -> Void
 
     var body: some View {
@@ -254,7 +271,7 @@ struct DeviceRow: View {
             if current {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
-                Button("Conectar", action: connect).buttonStyle(.borderless).disabled(!enabled)
+                Button(actionTitle, action: connect).buttonStyle(.borderless).disabled(!enabled)
             }
         }
     }
@@ -270,14 +287,14 @@ struct PreviewArea: View {
     @State private var focusToken = 0
     @State private var showStats = true
 
-    private var rotation: Int { ((client.stream?.sensorOrientation ?? 0) + client.userRotation) % 360 }
+    private var rotation: Int { ((client.displayStream?.sensorOrientation ?? 0) + client.userRotation) % 360 }
 
     var body: some View {
         ZStack {
             // With a background effect the frames arrive already upright (rotation 0); the sensor
             // rotation is still what maps clicks to the camera.
             VideoSurface(pipeline: client.pipeline, rotation: background.active ? 0 : rotation, mirror: assists.mirror) { p, size in tapped(p, size) }
-            if let s = client.stream {
+            if let s = client.displayStream {
                 GuidesOverlay(assists: assists, telemetry: client.telemetry, stream: s, rotation: rotation)
             } else {
                 statusOverlay
@@ -290,7 +307,7 @@ struct PreviewArea: View {
             }
             VStack {
                 HStack(alignment: .top) {
-                    if showStats && client.stream != nil { StatsOverlay(client: client, telemetry: client.telemetry) }
+                    if showStats && client.displayStream != nil { StatsOverlay(client: client, telemetry: client.telemetry) }
                     Spacer()
                 }
                 Spacer()
@@ -342,7 +359,8 @@ struct PreviewArea: View {
     }
 
     private func tapped(_ p: CGPoint, _ size: CGSize) {
-        guard let s = client.stream, (client.camera.capabilities?.controls.afRegions ?? 0) > 0 else { return }
+        // Tap to focus drives the iPhone: only with the iPhone's picture.
+        guard client.videoSource == .phone, let s = client.stream, (client.camera.capabilities?.controls.afRegions ?? 0) > 0 else { return }
         // With the mirrored preview, undo the flip before mapping the click to the frame.
         let px = assists.mirror ? size.width - p.x : p.x
         guard let (x, y) = FrameGeometry.viewToFrame(px: px, py: p.y, viewW: size.width, viewH: size.height,
@@ -362,6 +380,10 @@ struct StatsOverlay: View {
     var body: some View {
         let s = telemetry.stats
         VStack(alignment: .leading, spacing: 2) {
+            if case .mac(_, let name, let w, let h, _) = client.videoSource {
+                Text("Cámara de la Mac: \(name)")
+                Text("\(w)×\(h) · \(String(format: "%.0f", s.displayedFps)) fps · latencia \(ms(s.latencyMs))")
+            } else {
             if let st = client.stream {
                 Text("\(st.width)×\(st.height) · \(st.codec == .h264 ? "H.264" : "H.265") · \(client.transport?.rawValue ?? "")")
             }
@@ -373,6 +395,7 @@ struct StatsOverlay: View {
             }
             if s.audioFps > 0 { Text("Audio \(Int(s.audioFps)) paquetes/s · \(ms(s.audioLatencyMs))") }
             if let d = s.decoder { Text(d).foregroundStyle(.secondary) }
+            }
         }
         .font(.caption.monospacedDigit())
         .foregroundStyle(.white)

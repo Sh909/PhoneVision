@@ -103,6 +103,7 @@ final class StreamRecorder: @unchecked Sendable {
                 AVVideoMaxKeyFrameIntervalDurationKey: 1,
             ] as [String: Any],
         ])
+        if rotation != 0 { v.transform = CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 180) }
         // Frames come in real time; set by key (the property is deprecated, the receiver alone
         // does not switch the writer to real time).
         v.setValue(true, forKey: "expectsMediaDataInRealTime")

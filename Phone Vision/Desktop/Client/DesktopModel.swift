@@ -17,6 +17,7 @@ final class DesktopModel: ObservableObject {
     let vcam = VirtualCameraController()
     let assists = PreviewAssists()
     let background = BackgroundEffects()
+    let macCameras = MacCameras()
 
     @Published private(set) var iphones: [UsbIPhone] = []
     @Published private(set) var trusted: [TrustedPhone] = []
@@ -42,6 +43,8 @@ final class DesktopModel: ObservableObject {
         client.pipeline.vcam = vcam.feeder
         client.pipeline.analyzer = assists.analyzer
         client.pipeline.background = background.processor
+        macCameras.client = client
+        client.$videoSource.sink { [weak self] s in self?.background.macSourceActive = s != .phone }.store(in: &bag)
         background.onAuxRequest = { [weak self] r in self?.client.auxRequest = r }
         client.auxRequest = background.auxRequest
         wifi.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)

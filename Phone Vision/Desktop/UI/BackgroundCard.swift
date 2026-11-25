@@ -132,6 +132,10 @@ private struct ProcessingTime: View {
         guard fx.active else { return ["Elige una imagen para activar el efecto."] }
         let s = fx.processor.stats
         var out = [s.macMs.map { String(format: "Mac: %.1f ms por fotograma", $0) } ?? "Esperando video…"]
+        if fx.macSourceActive {
+            out.append("Cámara de la Mac: la máscara la calcula la Mac")
+            return out
+        }
         guard fx.source != .mac else { return out }
         if s.maskFps > 0 {
             out.append(String(format: "iPhone máscara %@: %.1f ms · %.0f/s · desfase %.0f ms · %.0f KB/s",

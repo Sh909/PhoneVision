@@ -57,6 +57,8 @@ Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón 
    - **Por Wi-Fi**: aparece en *iPhone en la red* (Bonjour), o escribe su IP en *Conexión manual*. La
      primera vez, el iPhone muestra un PIN de 6 dígitos que escribes en la Mac. Las siguientes veces
      entra sin PIN.
+   - **Cámaras de la Mac**: también puedes usar la cámara de la Mac (integrada, USB o de
+     Continuidad) con el fondo, las guías, la webcam virtual y la grabación.
    - Si el mismo iPhone está por cable y por Wi-Fi, la Mac prefiere el cable y cambia sola al
      conectarlo o desconectarlo.
 3. Panel derecho:

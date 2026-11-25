@@ -49,12 +49,28 @@ final class MediaPipeline: @unchecked Sendable {
     private var latestFrame: CVPixelBuffer?
     private var decoderDescription: String?
     private var userRotationValue = 0
+    private var macSource = false
     /// Virtual camera sink; frames are pushed upright (sensor + user rotation).
     var vcam: VirtualCameraFeeder?
     /// Focus peaking / zebras / histogram (preview only).
     var analyzer: FrameAnalyzer?
     /// Background blur / colour / image (preview, virtual webcam and Mac recording).
     var background: BackgroundProcessor?
+
+    /// The Mac's own camera is the picture: iPhone frames keep being decoded (switching back is
+    /// instant and the phone camera is not reopened) but are not shown, sent or recorded.
+    var isMacSource: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return macSource }
+        set {
+            lock.lock(); macSource = newValue; lock.unlock()
+            flushDisplay()
+        }
+    }
+
+    /// One frame from the Mac camera (capture time on this Mac's clock).
+    func macFrame(_ pb: CVPixelBuffer, captureUs: Int64) {
+        display(pb, captureUs: captureUs, local: true)
+    }
 
     /// Mask / disparity computed on the phone (reader thread).
     func aux(_ a: AuxFrame) { background?.receive(a) }
@@ -173,7 +189,7 @@ final class MediaPipeline: @unchecked Sendable {
         if decoder?.codec != s.codec {
             decoder?.invalidate()
             let d = VideoDecoder(codec: s.codec)
-            d.onFrame = { [weak self] pb, capture in self?.display(pb, captureUs: capture) }
+            d.onFrame = { [weak self] pb, capture in self?.display(pb, captureUs: capture, local: false) }
             decoder = d
             lock.lock(); decoderDescription = d.description; lock.unlock()
         }
@@ -185,22 +201,28 @@ final class MediaPipeline: @unchecked Sendable {
         }
     }
 
-    private func display(_ decoded: CVPixelBuffer, captureUs: Int64) {
+    private func display(_ decoded: CVPixelBuffer, captureUs: Int64, local: Bool) {
         lock.lock()
-        let rotation0 = (stream?.sensorOrientation ?? 0) + userRotationValue
+        // Only the active source reaches the screen, the virtual webcam and the recording.
+        guard local == macSource else { lock.unlock(); return }
+        let rotation0 = (local ? 0 : (stream?.sensorOrientation ?? 0)) + userRotationValue
         let bg = background
         lock.unlock()
         // Background effect: the processor returns an upright frame, so no rotation after it.
         var pb = decoded
         var rotation = rotation0
-        if let bg, bg.isActive, let processed = bg.process(decoded, rotation: rotation0, captureUs: captureUs) {
+        if let bg, bg.isActive, let processed = bg.process(decoded, rotation: rotation0, captureUs: captureUs, phoneData: !local) {
             pb = processed
             rotation = 0
         }
         let now = monotonicTimeUs()   // after processing: the latency includes the effect
         lock.lock()
         displayRate.record(now)
-        if let local = clock.remoteToLocal(captureUs) { latency.record(Double(now - local) / 1000) }
+        if local {
+            latency.record(Double(now - captureUs) / 1000)   // same clock: capture → shown
+        } else if let localTime = clock.remoteToLocal(captureUs) {
+            latency.record(Double(now - localTime) / 1000)
+        }
         latestFrame = pb
         let rx = receiver
         let rec = recorderRef

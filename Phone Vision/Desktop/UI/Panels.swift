@@ -154,7 +154,10 @@ struct CameraPanel: View {
     @ObservedObject var client: PhoneClient
 
     var body: some View {
-        if let caps = client.camera.capabilities, client.stream != nil {
+        if case .mac(_, let name, _, _, _) = client.videoSource {
+            Text("En pantalla: \(name), una cámara de la Mac. Estos controles son del iPhone; vuelve al iPhone en la barra lateral.")
+                .foregroundStyle(.secondary).padding(.top, 20).fixedSize(horizontal: false, vertical: true)
+        } else if let caps = client.camera.capabilities, client.stream != nil {
             content(caps)
         } else {
             Text("Los controles aparecen mientras el iPhone transmite.").foregroundStyle(.secondary).padding(.top, 20)
@@ -445,9 +448,10 @@ struct CapturePanel: View {
                 Button { client.takePhoto(destination: destination, burst: burst, timerSeconds: timer) } label: {
                     Label("Tomar foto", systemImage: "camera.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large).disabled(client.stream == nil)
+                .buttonStyle(.borderedProminent).controlSize(.large).disabled(client.stream == nil || client.videoSource != .phone)
             }
-            Card(title: DesktopModel.shared.background.active ? "Grabar en la Mac (con el fondo)" : "Grabar en la Mac (sin recodificar)") {
+            Card(title: client.videoSource != .phone ? "Grabar en la Mac (cámara de la Mac)"
+                 : DesktopModel.shared.background.active ? "Grabar en la Mac (con el fondo)" : "Grabar en la Mac (sin recodificar)") {
                 if let r = cap.pcRecording {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text("● \(elapsed(r.startedAt)) · \(ByteCountFormatter.string(fromByteCount: r.bytes, countStyle: .file))")
@@ -458,7 +462,7 @@ struct CapturePanel: View {
                     Picker("Formato", selection: $container) {
                         ForEach(RecordContainer.allCases) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
-                    Button("Grabar") { client.startPcRecording(container) }.disabled(client.stream == nil)
+                    Button("Grabar") { client.startPcRecording(container) }.disabled(client.displayStream == nil)
                 }
             }
             Card(title: "Grabar en el iPhone (máxima calidad)") {

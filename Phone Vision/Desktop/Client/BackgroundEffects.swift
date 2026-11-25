@@ -20,6 +20,8 @@ final class BackgroundEffects: ObservableObject {
     @Published var source: MaskSource { didSet { d.set(source.rawValue, forKey: "pv.bg.source"); sync() } }
     /// Diagnostics only (not saved).
     @Published var view: BackgroundView = .result { didSet { sync() } }
+    /// The picture comes from a Mac camera: the mask is computed here, the iPhone does nothing.
+    @Published var macSourceActive = false { didSet { if macSourceActive != oldValue { sync() } } }
     /// Sends the phone what to compute (set by the model).
     var onAuxRequest: ((AuxRequest) -> Void)?
     @Published private(set) var imageURL: URL?
@@ -52,7 +54,7 @@ final class BackgroundEffects: ObservableObject {
 
     /// The phone only works while the effect is on and asks for its data.
     var auxRequest: AuxRequest {
-        guard active, source != .mac else { return AuxRequest() }
+        guard active, source != .mac, !macSourceActive else { return AuxRequest() }
         return AuxRequest(personMask: true, depth: source == .phoneDepth, quality: quality == .fast ? 0 : 1)
     }
 

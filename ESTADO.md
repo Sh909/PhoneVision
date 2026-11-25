@@ -122,6 +122,21 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
 - Si la lente no tiene profundidad, el iPhone avisa y la tarjeta muestra «La profundidad necesita la
   lente «Principal» (cámara doble)».
 
+## Cámaras de la Mac como fuente (25/11)
+
+- Barra lateral → **Cámaras de la Mac**: la integrada, webcams USB, Cámara de Continuidad y Vista de
+  escritorio (`MacCameraDevice`/`MacCameraCapture`, `MacCameras`). La webcam virtual «PhoneVision
+  Camera» se excluye para no hacer un bucle. «Volver al iPhone» regresa a la imagen del iPhone.
+- `MediaPipeline.isMacSource`: solo la fuente activa llega a la pantalla, la webcam virtual, el
+  analizador y la grabación. El video del iPhone se sigue decodificando (volver es inmediato y su
+  cámara no se reabre).
+- Fondo: con la cámara de la Mac la máscara siempre la calcula la Mac y no se pide nada al iPhone.
+- Grabación en la Mac: con la cámara de la Mac se recodifica en H.264 (sin el audio del iPhone, que
+  tiene otro reloj). Las fotos y los controles de cámara siguen siendo del iPhone.
+- Probado en el MacBook Air: 1920×1080 a 30 fps, ~75–90 ms de captura a pantalla; desenfoque ~21 ms;
+  grabación 1920×1080 H.264 a 30 fps; vuelta al iPhone. Sin probar: la webcam virtual con esta fuente
+  y webcams USB.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.

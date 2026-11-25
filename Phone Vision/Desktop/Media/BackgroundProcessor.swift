@@ -180,9 +180,12 @@ final class BackgroundProcessor: @unchecked Sendable {
 
     /// `rotation`: clockwise degrees that make the frame upright. Returns the upright result,
     /// or nil when the effect is off (or processing failed: the caller shows the original).
-    func process(_ pb: CVPixelBuffer, rotation: Int, captureUs: Int64) -> CVPixelBuffer? {
+    /// `phoneData`: false for frames that do not come from the iPhone (the Mac camera): the
+    /// mask is then always computed here.
+    func process(_ pb: CVPixelBuffer, rotation: Int, captureUs: Int64, phoneData: Bool = true) -> CVPixelBuffer? {
         lock.lock()
-        let c = config
+        var c = config
+        if !phoneData { c.source = .mac }
         // An iPhone mask more than 0.5 s away from this frame is stale: compute here instead.
         let maskEntry = c.source == .mac ? nil : nearest(masks, captureUs).flatMap { abs($0.captureUs - captureUs) < 500_000 ? $0 : nil }
         let depthEntry = c.source == .phoneDepth ? nearest(depths, captureUs).flatMap { abs($0.captureUs - captureUs) < 500_000 ? $0 : nil } : nil

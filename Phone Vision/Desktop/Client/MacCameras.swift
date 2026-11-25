@@ -1,0 +1,87 @@
+#if os(macOS)
+import Foundation
+import Combine
+import AVFoundation
+
+/// The Mac's own cameras as a picture source (list, permission, start/stop, hot-plug).
+@MainActor
+final class MacCameras: ObservableObject {
+    @Published private(set) var devices: [MacCameraDevice] = []
+    @Published private(set) var activeID: String?
+    @Published private(set) var startingID: String?
+    @Published var error: String?
+
+    weak var client: PhoneClient?
+    private let capture = MacCameraCapture()
+    private let queue = DispatchQueue(label: "pv-mac-camera-control")
+    private var bag: Set<AnyCancellable> = []
+
+    init() {
+        refresh()
+        let center = NotificationCenter.default
+        Publishers.Merge(center.publisher(for: AVCaptureDevice.wasConnectedNotification),
+                         center.publisher(for: AVCaptureDevice.wasDisconnectedNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.devicesChanged() }
+            .store(in: &bag)
+    }
+
+    func refresh() { devices = MacCameraDevice.all() }
+
+    private func devicesChanged() {
+        refresh()
+        if let id = activeID, !devices.contains(where: { $0.id == id }) {
+            stop()
+            error = "La cámara se desconectó: vuelve la imagen del iPhone"
+        }
+    }
+
+    func use(_ d: MacCameraDevice) {
+        guard startingID == nil, activeID != d.id else { return }
+        error = nil
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            break
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] ok in
+                Task { @MainActor [weak self] in
+                    if ok { self?.use(d) } else { self?.error = Self.deniedText }
+                }
+            }
+            return
+        default:
+            error = Self.deniedText
+            return
+        }
+        guard let pipeline = client?.pipeline else { return }
+        startingID = d.id
+        let capture = capture
+        capture.onFrame = { pb, us in pipeline.macFrame(pb, captureUs: us) }
+        queue.async { [weak self] in
+            let result = Result { try capture.start(deviceID: d.id) }
+            let dims = capture.dimensions, fps = capture.fps
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                startingID = nil
+                switch result {
+                case .success:
+                    activeID = d.id
+                    client?.setVideoSource(.mac(id: d.id, name: d.name, width: dims.width, height: dims.height, fps: fps))
+                case .failure(let e):
+                    error = e.localizedDescription
+                }
+            }
+        }
+    }
+
+    /// Back to the iPhone's picture; the Mac camera is closed.
+    func stop() {
+        client?.setVideoSource(.phone)
+        activeID = nil
+        let capture = capture
+        queue.async { capture.stop() }
+    }
+
+    private static let deniedText = "PhoneVision no tiene permiso para la cámara: actívalo en Ajustes del Sistema → Privacidad y seguridad → Cámara"
+}
+#endif
