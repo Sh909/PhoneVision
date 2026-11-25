@@ -376,19 +376,17 @@ struct PreviewArea: View {
         guard client.videoSource == .phone, let s = client.stream, (client.camera.capabilities?.controls.afRegions ?? 0) > 0 else { return }
         // With the mirrored preview, undo the flip before mapping the click to the frame.
         let px = assists.mirror ? size.width - p.x : p.x
-        // Where the iPhone picture is on screen: the whole view, or its place on a fixed canvas.
-        var area = CGRect(origin: .zero, size: size)
+        // With a fixed canvas, find the iPhone picture inside it (fitted or filled).
+        let point: (Double, Double)?
         if let c = client.canvasSize {
-            let shown = videoRect(in: size, frameW: Int(c.width), frameH: Int(c.height), rotation: 0)
-            guard shown.contains(CGPoint(x: px, y: p.y)) else { return }
-            let quarter = rotation % 180 != 0
-            let upright = CGSize(width: quarter ? s.height : s.width, height: quarter ? s.width : s.height)
-            let r = CanvasSettings.mainRect(main: upright, canvas: c, fit: client.canvas.fit)
-            let k = shown.width / c.width
-            area = CGRect(x: shown.minX + r.minX * k, y: shown.minY + r.minY * k, width: r.width * k, height: r.height * k)
+            point = FrameGeometry.viewToCanvasFrame(px: px, py: p.y, viewW: size.width, viewH: size.height,
+                                                    canvasW: c.width, canvasH: c.height, fill: client.canvas.fit == .fill,
+                                                    frameW: s.width, frameH: s.height, rotation: rotation)
+        } else {
+            point = FrameGeometry.viewToFrame(px: px, py: p.y, viewW: size.width, viewH: size.height,
+                                              frameW: s.width, frameH: s.height, rotation: rotation)
         }
-        guard let (x, y) = FrameGeometry.viewToFrame(px: px - area.minX, py: p.y - area.minY, viewW: area.width, viewH: area.height,
-                                                     frameW: s.width, frameH: s.height, rotation: rotation) else { return }
+        guard let (x, y) = point else { return }
         client.tapToFocus(x: x, y: y)
         focusPoint = p
         focusToken += 1

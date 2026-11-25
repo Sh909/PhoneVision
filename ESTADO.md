@@ -212,6 +212,25 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
   cámara de la Mac + micrófono de la Mac → 9,51 / 9,54 s; «Ninguno» → sin pista de audio.
   No probado: sincronía labial con una palmada; micrófonos USB.
 
+## Prueba con OBS y repaso de fallos (25/11)
+
+- **OBS 33** con una colección y un perfil de prueba propios (la del usuario no se tocó y se restauró
+  después): la fuente «PhoneVision Camera» muestra las escenas de PhoneVision a 1920×1080; grabación
+  de 185 s analizada. Un tramo «Sin señal» al final fue porque la app pasó a segundo plano en el
+  iPhone (comportamiento esperado). Nota: al copiar elementos de escena de OBS 33 hay que respetar
+  `bounds_rel`/`pos_rel` (si no, la fuente queda de tamaño cero).
+- **Arreglado:** el efecto, la composición y la salida de la fuente principal ahora van de uno en uno
+  (`renderLock`): al cambiar de fuente, dos hilos podían usar a la vez Vision, el compositor y sus
+  pools. Prueba: 48 cambios de escena seguidos sin fallos.
+- **Arreglado:** una escena que esperaba la cámara de la Mac y no se abrió ya no se aplica por
+  sorpresa al abrir una cámara mucho después (caduca a los 10 s).
+- **Arreglado:** si el iPhone se desconecta con la cámara de la Mac de principal, la vista previa ya
+  no se vacía (solo se quita la ventana del iPhone). Probado: sigue a 30 fps.
+- Clic para enfocar sobre el lienzo: `FrameGeometry.viewToCanvasFrame` con 6 pruebas en
+  `Tests/Protocol` (encajar, rellenar, bandas laterales, fuera del lienzo).
+- UI: los sliders de la pestaña Video (tamaño de la ventana, intensidad, bordes) sin saltos ni textos
+  que se muevan.
+
 ## Cambios importantes de hoy
 
 - La lente por defecto es la **«Principal fija»** (física) y los tamaños estándar usan **presets**.

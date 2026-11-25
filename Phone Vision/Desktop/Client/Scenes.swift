@@ -33,6 +33,7 @@ final class Scenes: ObservableObject {
     weak var macCameras: MacCameras?
     private let d = UserDefaults.standard
     private var pending: SceneLayout?
+    private var pendingSince = Date.distantPast
     private var bag: Set<AnyCancellable> = []
 
     static let fadeMs = 400
@@ -62,7 +63,8 @@ final class Scenes: ObservableObject {
             .sink { [weak self] cam in
                 guard let self, cam != nil, let p = pending else { return }
                 pending = nil
-                apply(p)
+                // A camera opened much later (by hand, after a failed attempt) is not this scene's.
+                if Date().timeIntervalSince(pendingSince) < 10 { apply(p) }
             }
             .store(in: &bag)
     }
@@ -84,6 +86,7 @@ final class Scenes: ObservableObject {
             // The fade starts now from the current picture; it plays when the camera delivers.
             if transition == .fade { client.pipeline.beginTransition(ms: Self.fadeMs) }
             pending = s
+            pendingSince = Date()
             return
         }
         apply(s)

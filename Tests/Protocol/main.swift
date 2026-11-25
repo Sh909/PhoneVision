@@ -116,5 +116,31 @@ check(p == nil && d == nil, "wrong PIN rejected")
 (p, d) = await pair(phonePin: "000001", macPin: "000001", phoneFp: fp, macSeesFp: "11" + fp.dropFirst(2))
 check(p == nil && d == nil, "man in the middle (different certificate) rejected")
 
+// MARK: Tap to focus on a fixed canvas (geometry)
+func near(_ a: (Double, Double)?, _ b: (Double, Double), _ eps: Double = 0.005) -> Bool {
+    guard let a else { return false }
+    return abs(a.0 - b.0) < eps && abs(a.1 - b.1) < eps
+}
+// 1920×1080 landscape canvas, 1000×600 view → canvas 1000×562.5 at y 18.75.
+// Portrait iPhone (sensor 1920×1080, rotation 90), fitted: picture 316.4×562.5 centred at x 341.8.
+let g1 = FrameGeometry.viewToCanvasFrame(px: 500, py: 300, viewW: 1000, viewH: 600, canvasW: 1920, canvasH: 1080, fill: false,
+                                         frameW: 1920, frameH: 1080, rotation: 90)
+check(near(g1, (0.5, 0.5)), "canvas tap: centre of a fitted portrait picture")
+let g2 = FrameGeometry.viewToCanvasFrame(px: 342.5, py: 19.5, viewW: 1000, viewH: 600, canvasW: 1920, canvasH: 1080, fill: false,
+                                         frameW: 1920, frameH: 1080, rotation: 90)
+check(near(g2, (0, 1), 0.01), "canvas tap: top-left of the upright picture is the sensor's (0, 1) at 90°")
+check(FrameGeometry.viewToCanvasFrame(px: 100, py: 300, viewW: 1000, viewH: 600, canvasW: 1920, canvasH: 1080, fill: false,
+                                      frameW: 1920, frameH: 1080, rotation: 90) == nil, "canvas tap: the blurred side band is ignored")
+check(FrameGeometry.viewToCanvasFrame(px: 500, py: 5, viewW: 1000, viewH: 600, canvasW: 1920, canvasH: 1080, fill: false,
+                                      frameW: 1920, frameH: 1080, rotation: 90) == nil, "canvas tap: outside the canvas is ignored")
+// Filled: the portrait picture is 1920 wide on the canvas (3413 tall, cropped); top edge centre → v ≈ 0.342.
+let g3 = FrameGeometry.viewToCanvasFrame(px: 500, py: 18.75, viewW: 1000, viewH: 600, canvasW: 1920, canvasH: 1080, fill: true,
+                                         frameW: 1920, frameH: 1080, rotation: 90)
+check(near(g3, (0.3418, 0.5), 0.01), "canvas tap: filled portrait picture, top edge centre")
+// Same aspect, no rotation: identity.
+let g4 = FrameGeometry.viewToCanvasFrame(px: 250, py: 159.375, viewW: 1000, viewH: 600, canvasW: 1920, canvasH: 1080, fill: false,
+                                         frameW: 1920, frameH: 1080, rotation: 0)
+check(near(g4, (0.25, 0.25)), "canvas tap: landscape picture on a landscape canvas is identity")
+
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILURES")
 exit(failures == 0 ? 0 : 1)

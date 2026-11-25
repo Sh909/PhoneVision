@@ -120,6 +120,27 @@ enum FrameGeometry {
         }
     }
 
+    /// Click on a fixed output canvas (aspect-fit in the view) whose main picture is the camera
+    /// frame turned upright and placed centred, fitted (`fill` false) or filled (`fill` true) →
+    /// normalised point of the encoded frame, or nil outside the camera picture.
+    static func viewToCanvasFrame(px: Double, py: Double, viewW: Double, viewH: Double,
+                                  canvasW: Double, canvasH: Double, fill: Bool,
+                                  frameW: Int, frameH: Int, rotation: Int) -> (Double, Double)? {
+        guard canvasW > 0, canvasH > 0, viewW > 0, viewH > 0, frameW > 0, frameH > 0 else { return nil }
+        // Canvas on screen.
+        let k = min(viewW / canvasW, viewH / canvasH)
+        let cx = (viewW - canvasW * k) / 2, cy = (viewH - canvasH * k) / 2
+        guard px >= cx, px <= cx + canvasW * k, py >= cy, py <= cy + canvasH * k else { return nil }
+        // Camera picture (upright) on the canvas.
+        let quarter = ((rotation % 360) + 360) % 180 != 0
+        let uw = Double(quarter ? frameH : frameW), uh = Double(quarter ? frameW : frameH)
+        let s = fill ? max(canvasW / uw, canvasH / uh) : min(canvasW / uw, canvasH / uh)
+        let rw = uw * s * k, rh = uh * s * k
+        let rx = cx + (canvasW * k - rw) / 2, ry = cy + (canvasH * k - rh) / 2
+        // Inside that rect the turned frame fills it exactly: reuse the plain mapping.
+        return viewToFrame(px: px - rx, py: py - ry, viewW: rw, viewH: rh, frameW: frameW, frameH: frameH, rotation: rotation)
+    }
+
     /// Inverse of `viewToFrame`: frame point → view point (for drawing the focus marker).
     static func frameToView(x: Double, y: Double, viewW: Double, viewH: Double,
                             frameW: Int, frameH: Int, rotation: Int) -> (Double, Double) {

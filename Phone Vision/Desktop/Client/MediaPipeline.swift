@@ -56,6 +56,10 @@ final class MediaPipeline: @unchecked Sendable {
     /// Latest frame of the second source (picture in picture), with its rotation and arrival time.
     private var pipFrame: (buffer: CVPixelBuffer, rotation: Int, us: Int64)?
     private let compositor = PipCompositor()
+    /// One main frame at a time through the effect / composition / output stages: at a source
+    /// switch the old source's last frame and the new one's first can arrive on two threads,
+    /// and Vision, the compositor and their buffer pools are not made for concurrent use.
+    private let renderLock = NSLock()
     /// Scene transition: the last frame before the switch, faded into the new source.
     private var transitionFrom: CVPixelBuffer?
     private var transitionBeganUs: Int64 = 0
@@ -182,7 +186,7 @@ final class MediaPipeline: @unchecked Sendable {
             self?.decoder = nil
         }
         setAudioPlayer(nil)
-        flushDisplay()
+        flushPhonePicture()
     }
 
     func setStream(_ s: StreamStarted?) {
@@ -203,6 +207,16 @@ final class MediaPipeline: @unchecked Sendable {
     }
 
     var lastFrame: CVPixelBuffer? { lock.lock(); defer { lock.unlock() }; return latestFrame }
+
+    /// The iPhone's picture went away: clear the screen only if it was the main picture (a Mac
+    /// camera on screen keeps going), and drop its picture-in-picture frame.
+    func flushPhonePicture() {
+        lock.lock()
+        let macMain = macSource
+        if macMain { pipFrame = nil }
+        lock.unlock()
+        if !macMain { flushDisplay() }
+    }
 
     func flushDisplay() {
         analyzer?.clear()
@@ -303,6 +317,11 @@ final class MediaPipeline: @unchecked Sendable {
         // A window frame older than a second is not drawn (that source stopped).
         let second = pipFrame.flatMap { monotonicTimeUs() - $0.us < 1_000_000 ? $0 : nil }
         lock.unlock()
+        renderLock.lock()
+        defer { renderLock.unlock() }
+        // The source may have switched while this frame waited: then it is not the main one.
+        lock.lock(); let stillMain = local == macSource; lock.unlock()
+        guard stillMain else { return }
         // Background effect: the processor returns an upright frame, so no rotation after it.
         var pb = decoded
         var rotation = rotation0

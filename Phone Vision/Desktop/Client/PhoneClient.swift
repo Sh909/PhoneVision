@@ -546,7 +546,7 @@ final class PhoneClient: ObservableObject {
         case .streamStopped(let s):
             stream = nil
             pipeline.setStream(nil)
-            pipeline.flushDisplay()
+            pipeline.flushPhonePicture()
             phase = .connected
             notice = s.reason.isEmpty ? nil : s.reason
         case .deviceStatus(let s):
