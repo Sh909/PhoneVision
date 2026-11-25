@@ -51,6 +51,7 @@ final class MediaPipeline: @unchecked Sendable {
     private var userRotationValue = 0
     private var macSource = false
     private var pipSettings = PipSettings()
+    private var canvasSettings = CanvasSettings()
     /// Latest frame of the second source (picture in picture), with its rotation and arrival time.
     private var pipFrame: (buffer: CVPixelBuffer, rotation: Int, us: Int64)?
     private let compositor = PipCompositor()
@@ -104,6 +105,12 @@ final class MediaPipeline: @unchecked Sendable {
             if !newValue.enabled { pipFrame = nil }
             lock.unlock()
         }
+    }
+
+    /// Fixed output size (or the main picture's own size).
+    var canvas: CanvasSettings {
+        get { lock.lock(); defer { lock.unlock() }; return canvasSettings }
+        set { lock.lock(); canvasSettings = newValue; lock.unlock() }
     }
 
     /// One frame from the Mac camera (capture time on this Mac's clock).
@@ -245,6 +252,7 @@ final class MediaPipeline: @unchecked Sendable {
         // Only the main source reaches the screen, the virtual webcam and the recording; the
         // other one is kept for the picture-in-picture window (or ignored).
         let pipConfig = pipSettings
+        let canvasConfig = canvasSettings
         guard local == macSource else {
             if pipConfig.enabled {
                 pipFrame = (decoded, local ? 0 : (stream?.sensorOrientation ?? 0), monotonicTimeUs())
@@ -266,8 +274,10 @@ final class MediaPipeline: @unchecked Sendable {
         }
         // Picture in picture: always an upright composition while it is on (even before the
         // second source has a frame), so the preview never has to change its rotation.
-        if pipConfig.enabled, let composed = compositor.compose(main: pb, mainRotation: rotation, pip: second?.buffer,
-                                                                 pipRotation: second?.rotation ?? 0, settings: pipConfig) {
+        // A fixed canvas is composed too (every source lands at the same size).
+        if pipConfig.enabled || canvasConfig.size != .auto,
+           let composed = compositor.compose(main: pb, mainRotation: rotation, pip: pipConfig.enabled ? second?.buffer : nil,
+                                             pipRotation: second?.rotation ?? 0, settings: pipConfig, canvas: canvasConfig) {
             pb = composed
             rotation = 0
         }

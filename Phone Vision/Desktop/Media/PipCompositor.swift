@@ -17,6 +17,41 @@ enum PipCorner: Int, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Output canvas: a fixed size (like a live-production app) so the recording and the virtual
+/// webcam keep their size when scenes switch between a portrait iPhone and a landscape Mac.
+enum CanvasSize: String, CaseIterable, Identifiable, Codable {
+    case auto = "Automático", landscape1080 = "1920×1080", portrait1080 = "1080×1920", landscape720 = "1280×720"
+    var id: String { rawValue }
+    var size: CGSize? {
+        switch self {
+        case .auto: return nil
+        case .landscape1080: return CGSize(width: 1920, height: 1080)
+        case .portrait1080: return CGSize(width: 1080, height: 1920)
+        case .landscape720: return CGSize(width: 1280, height: 720)
+        }
+    }
+}
+
+enum CanvasFit: String, CaseIterable, Identifiable, Codable {
+    case fit = "Encajar", fill = "Rellenar", blurred = "Fondo desenfocado"
+    var id: String { rawValue }
+}
+
+struct CanvasSettings: Equatable, Codable {
+    var size: CanvasSize = .auto
+    var fit: CanvasFit = .blurred
+
+    /// Where a main picture of `main` size lands on the canvas (centred; same rect in top-left
+    /// and bottom-left coordinates). Larger than the canvas when filling.
+    static func mainRect(main: CGSize, canvas: CGSize, fit: CanvasFit) -> CGRect {
+        guard main.width > 0, main.height > 0 else { return CGRect(origin: .zero, size: canvas) }
+        let sx = canvas.width / main.width, sy = canvas.height / main.height
+        let s = fit == .fill ? max(sx, sy) : min(sx, sy)
+        let w = main.width * s, h = main.height * s
+        return CGRect(x: (canvas.width - w) / 2, y: (canvas.height - h) / 2, width: w, height: h)
+    }
+}
+
 /// Picture in picture: the second source in a small window over the main one.
 struct PipSettings: Equatable, Codable {
     var enabled = false
@@ -33,8 +68,13 @@ final class PipCompositor: @unchecked Sendable {
     private var pool: CVPixelBufferPool?
     private var poolSize = CGSize.zero
 
-    func compose(main: CVPixelBuffer, mainRotation: Int, pip: CVPixelBuffer?, pipRotation: Int, settings s: PipSettings) -> CVPixelBuffer? {
-        let base = Self.upright(main, mainRotation)
+    /// `canvas`: fixed output size (nil = the main picture's own size). `pip` is drawn when given.
+    func compose(main: CVPixelBuffer, mainRotation: Int, pip: CVPixelBuffer?, pipRotation: Int, settings s: PipSettings,
+                 canvas fixed: CanvasSettings = CanvasSettings()) -> CVPixelBuffer? {
+        var base = Self.upright(main, mainRotation)
+        if let size = fixed.size.size {
+            base = Self.place(base, on: size, fit: fixed.fit)
+        }
         let canvas = base.extent
         var out = base
         if let pip {
@@ -99,6 +139,33 @@ final class PipCompositor: @unchecked Sendable {
     private static func upright(_ pb: CVPixelBuffer, _ rotation: Int) -> CIImage {
         let img = CIImage(cvPixelBuffer: pb).oriented(BackgroundProcessor.orientation(rotation))
         return img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
+    }
+
+    /// The main picture on a fixed canvas: fitted (black bars), filled (cropped) or fitted over
+    /// a blurred, darkened copy of itself.
+    private static func place(_ img: CIImage, on size: CGSize, fit: CanvasFit) -> CIImage {
+        let canvas = CGRect(origin: .zero, size: size)
+        let rect = CanvasSettings.mainRect(main: img.extent.size, canvas: size, fit: fit)
+        let placed = img.transformed(by: CGAffineTransform(scaleX: rect.width / img.extent.width, y: rect.height / img.extent.height))
+            .transformed(by: CGAffineTransform(translationX: rect.minX, y: rect.minY))
+        let backdrop: CIImage
+        switch fit {
+        case .fill:
+            return placed.cropped(to: canvas)
+        case .fit:
+            backdrop = CIImage(color: .black).cropped(to: canvas)
+        case .blurred:
+            // Cheap: fill the canvas at 1/4 size, blur, scale back, a bit darker.
+            let k: CGFloat = 0.25
+            let fillRect = CanvasSettings.mainRect(main: img.extent.size, canvas: size, fit: .fill)
+            let small = img.transformed(by: CGAffineTransform(scaleX: fillRect.width / img.extent.width * k, y: fillRect.height / img.extent.height * k))
+                .transformed(by: CGAffineTransform(translationX: fillRect.minX * k, y: fillRect.minY * k))
+            backdrop = small.clampedToExtent().applyingGaussianBlur(sigma: 12)
+                .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -0.8])
+                .transformed(by: CGAffineTransform(scaleX: 1 / k, y: 1 / k))
+                .cropped(to: canvas)
+        }
+        return placed.composited(over: backdrop).cropped(to: canvas)
     }
 
     private static func roundedRect(_ rect: CGRect, radius: CGFloat, color: CIColor) -> CIImage {

@@ -281,3 +281,37 @@ struct SceneBar: View {
     }
 }
 #endif
+
+#if os(macOS)
+/// "Lienzo": fixed output size and how each source sits on it.
+struct CanvasCard: View {
+    @ObservedObject var client: PhoneClient
+
+    var body: some View {
+        Card(title: "Lienzo") {
+            Picker("Tamaño", selection: Binding(get: { client.canvas.size }, set: { client.canvas.size = $0 })) {
+                ForEach(CanvasSize.allCases) { Text(label($0)).tag($0) }
+            }
+            if client.canvas.size != .auto {
+                EqualSegments(options: CanvasFit.allCases, selection: Binding(get: { client.canvas.fit }, set: { client.canvas.fit = $0 })) {
+                    $0 == .blurred ? "Desenfocado" : $0.rawValue
+                }
+                Text("La grabación y la webcam virtual mantienen este tamaño al cambiar de escena.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Sigue a la fuente principal: el tamaño cambia entre el iPhone en vertical y la Mac.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func label(_ s: CanvasSize) -> String {
+        switch s {
+        case .auto: return "Automático"
+        case .landscape1080: return "1920×1080 horizontal"
+        case .portrait1080: return "1080×1920 vertical"
+        case .landscape720: return "1280×720 horizontal"
+        }
+    }
+}
+#endif

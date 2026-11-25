@@ -139,6 +139,11 @@ final class DesktopSettings {
         set { d.set(newValue, forKey: "pv.usbNames") }
     }
 
+    var canvas: CanvasSettings {
+        get { d.data(forKey: "pv.canvas").flatMap { try? JSONDecoder().decode(CanvasSettings.self, from: $0) } ?? CanvasSettings() }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "pv.canvas") }
+    }
+
     var pip: PipSettings {
         get { d.data(forKey: "pv.pip").flatMap { try? JSONDecoder().decode(PipSettings.self, from: $0) } ?? PipSettings() }
         set { d.set(try? JSONEncoder().encode(newValue), forKey: "pv.pip") }

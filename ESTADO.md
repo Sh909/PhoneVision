@@ -175,8 +175,18 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
   gira la capa. Con el iPhone 15 real en vertical: 30 fps, 53,7 ms en total (iPhone 47,5 ms).
 - Grabación entre escenas: si se está recodificando y el tamaño no cambia, sigue; si la imagen pasa
   de vertical a horizontal (o se grababa copiando el stream del iPhone) se cierra con aviso.
-- Limitación: sin un lienzo de tamaño fijo, iPhone vertical ↔ Mac horizontal cambia el tamaño de la
-  salida (el fundido encaja la imagen anterior con bandas negras). Siguiente paso: lienzo fijo.
+- Con el lienzo en «Automático», iPhone vertical ↔ Mac horizontal cambia el tamaño de la salida.
+
+## Lienzo de tamaño fijo (25/11)
+
+- *Video → Lienzo*: Automático (sigue a la fuente), 1920×1080, 1080×1920 o 1280×720; la fuente
+  principal se **encaja** (bandas negras), **rellena** (recorta) o va sobre un **fondo desenfocado**
+  de sí misma. La ventana de imagen en imagen se coloca sobre el lienzo. Guardado en `pv.canvas`.
+- `PipCompositor.compose(... canvas:)` / `CanvasSettings.mainRect`; las guías enmarcan el lienzo y el
+  clic para enfocar busca la imagen del iPhone dentro de él.
+- Probado (patrón del simulador vertical + cámara del MacBook Air, lienzo 1920×1080 desenfocado): una
+  sola grabación de 23 s a 1920×1080 con audio cruzando las escenas iPhone → Mac → Mac + iPhone →
+  iPhone, sin cortes.
 
 ## Cambios importantes de hoy
 

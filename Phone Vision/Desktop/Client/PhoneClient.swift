@@ -107,6 +107,19 @@ final class PhoneClient: ObservableObject {
         }
     }
 
+    /// Fixed output canvas (recording and virtual webcam keep this size across scenes).
+    @Published var canvas = CanvasSettings() {
+        didSet {
+            guard canvas != oldValue else { return }
+            settings.canvas = canvas
+            pipeline.canvas = canvas
+            stopPassthroughRecording("cambió el lienzo")
+        }
+    }
+
+    /// Size of the picture that goes out (preview, webcam, recording), when it is fixed.
+    var canvasSize: CGSize? { canvas.size.size }
+
     /// What is on screen as the main picture.
     var videoSource: VideoSource {
         if mainIsMac, let m = macCamera { return .mac(id: m.id, name: m.name, width: m.width, height: m.height, fps: m.fps) }
@@ -200,6 +213,8 @@ final class PhoneClient: ObservableObject {
         config = settings.streamConfig
         pip = settings.pip
         pipeline.pip = pip
+        canvas = settings.canvas
+        pipeline.canvas = canvas
         if ProcessInfo.processInfo.environment["PHONEVISION_AUDIO"] == "1" { config.audio = true }
         audio.listening = settings.listenAudio
         pipeline.requestKeyframe = { [weak self] in Task { @MainActor [weak self] in self?.send(.requestKeyframe) } }
@@ -633,7 +648,7 @@ final class PhoneClient: ObservableObject {
     func startPcRecording(_ container: RecordContainer) {
         guard pipeline.recorder == nil, videoSource != .phone || stream != nil else { return }
         let mac = videoSource != .phone
-        let composed = pip.enabled
+        let composed = pip.enabled || canvas.size != .auto
         let s = stream
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd_HHmmss"

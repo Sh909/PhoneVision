@@ -57,6 +57,9 @@ Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón 
    - **Por Wi-Fi**: aparece en *iPhone en la red* (Bonjour), o escribe su IP en *Conexión manual*. La
      primera vez, el iPhone muestra un PIN de 6 dígitos que escribes en la Mac. Las siguientes veces
      entra sin PIN.
+   - **Lienzo** (Video): tamaño fijo de salida (1920×1080, 1080×1920 o 1280×720) para que la
+     grabación y la webcam virtual no cambien de tamaño entre escenas; encajar, rellenar o fondo
+     desenfocado.
    - **Escenas** (barra bajo la imagen): cambia entre iPhone, Mac e imagen en imagen con un clic o
      ⌘1…⌘9, con corte o fundido; «+» guarda la composición actual como escena.
    - **Cámaras de la Mac**: también puedes usar la cámara de la Mac (integrada, USB o de
