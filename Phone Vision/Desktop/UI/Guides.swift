@@ -14,9 +14,9 @@ func videoRect(in size: CGSize, frameW: Int, frameH: Int, rotation: Int) -> CGRe
 /// histogram. Purely visual: nothing here is recorded or sent to the virtual webcam.
 struct GuidesOverlay: View {
     @ObservedObject var assists: PreviewAssists
+    let telemetry: LiveTelemetry
     let stream: StreamStarted
     let rotation: Int
-    let motion: MotionState?
 
     var body: some View {
         GeometryReader { geo in
@@ -24,8 +24,10 @@ struct GuidesOverlay: View {
             ZStack(alignment: .topLeading) {
                 if let ratio = assists.aspect.ratio { aspectGuide(r, ratio) }
                 if assists.grid { grid(r) }
-                if assists.level, let m = motion { level(r, m) }
-                if assists.histogram, !assists.histogramBins.isEmpty { histogram(r) }
+                if assists.level {
+                    LevelGuide(telemetry: telemetry, rect: r, frontCamera: stream.lensFacing == "front", mirror: assists.mirror)
+                }
+                if assists.histogram { HistogramView(model: assists.histogramModel, rect: r) }
             }
             .allowsHitTesting(false)
         }
@@ -74,46 +76,57 @@ struct GuidesOverlay: View {
         .shadow(color: .black.opacity(0.6), radius: 0.5)
     }
 
-    // MARK: Level
+}
+
+/// Horizon level; refreshes on its own (~10 Hz) without redrawing anything else.
+struct LevelGuide: View {
+    @ObservedObject var telemetry: LiveTelemetry
+    let rect: CGRect
+    let frontCamera: Bool
+    let mirror: Bool
 
     /// Horizon tilt as seen in the picture (degrees, positive = picture turned clockwise).
     private func tilt(_ m: MotionState) -> Double {
         let roll = Double(m.roll)
         var t = roll - 90 * (roll / 90).rounded()       // deviation from the nearest upright position
-        if stream.lensFacing == "front" { t = -t }      // the front camera sees the scene the other way
-        if assists.mirror { t = -t }
+        if frontCamera { t = -t }                       // the front camera sees the scene the other way
+        if mirror { t = -t }
         return -t
     }
 
-    private func level(_ r: CGRect, _ m: MotionState) -> some View {
-        let t = tilt(m)
-        let flat = abs(Double(m.pitch)) > 60            // pointing at the floor/ceiling: roll is meaningless
-        let ok = abs(t) < 0.5
-        let color: Color = flat ? .gray : (ok ? .green : .yellow)
-        let len = min(r.width, r.height) * 0.45
-        return ZStack {
-            // Fixed reference (true horizontal of the frame).
-            HStack(spacing: len * 0.5) {
-                Rectangle().frame(width: len * 0.25, height: 1.5)
-                Rectangle().frame(width: len * 0.25, height: 1.5)
+    var body: some View {
+        if let m = telemetry.motion {
+            let t = tilt(m)
+            let flat = abs(Double(m.pitch)) > 60        // pointing at the floor/ceiling: roll is meaningless
+            let color: Color = flat ? .gray : (abs(t) < 0.5 ? .green : .yellow)
+            let len = min(rect.width, rect.height) * 0.45
+            ZStack {
+                HStack(spacing: len * 0.5) {
+                    Rectangle().frame(width: len * 0.25, height: 1.5)
+                    Rectangle().frame(width: len * 0.25, height: 1.5)
+                }
+                .foregroundStyle(Color.white.opacity(0.7))
+                Rectangle().fill(color).frame(width: len * 0.5, height: 2)
+                    .rotationEffect(.degrees(flat ? 0 : t))
+                Text(flat ? "Inclinación \(Int(m.pitch))°" : String(format: "%+.1f°", -t))
+                    .font(.caption.monospacedDigit()).foregroundStyle(color)
+                    .frame(width: 110)
+                    .padding(.vertical, 2)
+                    .background(.black.opacity(0.45), in: Capsule())
+                    .offset(y: 22)
             }
-            .foregroundStyle(Color.white.opacity(0.7))
-            // The horizon line, turned like the scene.
-            Rectangle().fill(color).frame(width: len * 0.5, height: 2)
-                .rotationEffect(.degrees(flat ? 0 : t))
-            Text(flat ? "Inclinación \(Int(m.pitch))°" : String(format: "%+.1f°", -t))
-                .font(.caption.monospacedDigit()).foregroundStyle(color)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(.black.opacity(0.45), in: Capsule())
-                .offset(y: 22)
+            .position(x: rect.midX, y: rect.midY)
+            .animation(.easeOut(duration: 0.12), value: t)
         }
-        .position(x: r.midX, y: r.midY)
-        .animation(.easeOut(duration: 0.12), value: t)
     }
+}
 
-    // MARK: Histogram
+/// Luma histogram; refreshes on its own (~8 Hz).
+struct HistogramView: View {
+    @ObservedObject var model: HistogramModel
+    let rect: CGRect
 
-    private static func histogramPath(_ bins: [Double], width w: CGFloat, height h: CGFloat) -> Path {
+    static func path(_ bins: [Double], width w: CGFloat, height h: CGFloat) -> Path {
         var p = Path()
         let step: CGFloat = w / CGFloat(max(bins.count, 1))
         p.move(to: CGPoint(x: 0, y: h))
@@ -128,17 +141,17 @@ struct GuidesOverlay: View {
         return p
     }
 
-    private func histogram(_ r: CGRect) -> some View {
+    var body: some View {
         let w: CGFloat = 160
         let h: CGFloat = 64
-        let x: CGFloat = r.maxX - w / 2 - 14
-        let y: CGFloat = r.maxY - h / 2 - 14
-        return Self.histogramPath(assists.histogramBins, width: w, height: h)
-            .fill(Color.white.opacity(0.75))
-            .frame(width: w, height: h)
-            .padding(6)
-            .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-            .position(x: x, y: y)
+        if !model.bins.isEmpty {
+            Self.path(model.bins, width: w, height: h)
+                .fill(Color.white.opacity(0.75))
+                .frame(width: w, height: h)
+                .padding(6)
+                .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                .position(x: rect.maxX - w / 2 - 14, y: rect.maxY - h / 2 - 14)
+        }
     }
 }
 

@@ -82,15 +82,17 @@ final class PhoneClient: ObservableObject {
     @Published private(set) var stream: StreamStarted?
     @Published private(set) var error: String?
     @Published var notice: String?
-    @Published private(set) var stats = ClientStats()
+    /// High-frequency values (stats every second, tilt ~10 Hz) live in their own object so only
+    /// the views that draw them refresh, not the whole window.
+    let telemetry = LiveTelemetry()
+    var stats: ClientStats { telemetry.stats }
     @Published private(set) var camera = CameraUIState()
     @Published var capture = CaptureUIState()
     @Published private(set) var audio = AudioUIState()
     /// Name of the phone asking for its PIN (pairing sheet), nil when not pairing.
     @Published private(set) var pinPrompt: String?
     /// Extra clockwise rotation chosen by the user ("Girar 90°").
-    /// iPhone tilt (level guide), ~10 Hz.
-    @Published private(set) var motion: MotionState?
+    var motion: MotionState? { telemetry.motion }
     @Published var userRotation = 0 { didSet { pipeline.userRotation = userRotation } }
 
     let pipeline = MediaPipeline()
@@ -153,7 +155,8 @@ final class PhoneClient: ObservableObject {
         error = nil
         notice = nil
         camera = CameraUIState()
-        stats = ClientStats()
+        telemetry.stats = ClientStats()
+        telemetry.motion = nil
     }
 
     private func open(reconnecting: Bool) async {
@@ -351,7 +354,8 @@ final class PhoneClient: ObservableObject {
         }
         pingId += 1
         c.sendControl(.ping(Ping(id: pingId, senderTimeUs: monotonicTimeUs())))
-        stats = pipeline.snapshot(phone: lastStatus)
+        let snapshot = pipeline.snapshot(phone: lastStatus)
+        if snapshot != telemetry.stats { telemetry.stats = snapshot }
         if let path = ProcessInfo.processInfo.environment["PHONEVISION_STATS_FILE"] {
             let s = stats
             var luma = -1.0
@@ -420,7 +424,7 @@ final class PhoneClient: ObservableObject {
         case .deviceStatus(let s):
             lastStatus = s
         case .motion(let m):
-            motion = m
+            telemetry.motion = m
         case .audioStarted(let a): startAudio(a)
         case .audioStopped(let a): stopAudio(a.reason.isEmpty ? nil : a.reason)
         case .cameraCapabilities(let caps):
@@ -592,6 +596,13 @@ final class PhoneClient: ObservableObject {
             audio.error = "No se pudo reproducir el audio: \(error.localizedDescription)"
         }
     }
+}
+
+/// Values that change many times per second; observed only by the overlays that draw them.
+@MainActor
+final class LiveTelemetry: ObservableObject {
+    @Published var stats = ClientStats()
+    @Published var motion: MotionState?
 }
 
 /// Thread-safe holder for the TLS fingerprint captured in the verify block.

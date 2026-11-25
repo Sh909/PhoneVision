@@ -42,14 +42,14 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 
 struct DesktopRootView: View {
     @ObservedObject private var model = DesktopModel.shared
+    @ObservedObject private var client = DesktopModel.shared.client
     @State private var tab: InspectorTab = .camera
     @State private var showInspector = true
 
-    private var client: PhoneClient { model.client }
 
     var body: some View {
         NavigationSplitView {
-            DeviceSidebar(model: model)
+            DeviceSidebar(model: model, client: model.client)
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
         } detail: {
             PreviewArea(client: client, assists: model.assists)
@@ -142,6 +142,7 @@ struct PinSheet: View {
 
 struct DeviceSidebar: View {
     @ObservedObject var model: DesktopModel
+    @ObservedObject var client: PhoneClient
 
     var body: some View {
         List {
@@ -190,7 +191,7 @@ struct DeviceSidebar: View {
             }
             Section {
                 Toggle("Conectar automáticamente", isOn: $model.autoConnect)
-                if model.client.isActive {
+                if client.isActive {
                     Button("Desconectar", role: .destructive) { model.disconnect() }
                 }
             }
@@ -239,7 +240,7 @@ struct PreviewArea: View {
         ZStack {
             VideoSurface(pipeline: client.pipeline, rotation: rotation, mirror: assists.mirror) { p, size in tapped(p, size) }
             if let s = client.stream {
-                GuidesOverlay(assists: assists, stream: s, rotation: rotation, motion: client.motion)
+                GuidesOverlay(assists: assists, telemetry: client.telemetry, stream: s, rotation: rotation)
             } else {
                 statusOverlay
             }
@@ -251,7 +252,7 @@ struct PreviewArea: View {
             }
             VStack {
                 HStack(alignment: .top) {
-                    if showStats && client.stream != nil { StatsOverlay(client: client) }
+                    if showStats && client.stream != nil { StatsOverlay(client: client, telemetry: client.telemetry) }
                     Spacer()
                 }
                 Spacer()
@@ -317,10 +318,11 @@ struct PreviewArea: View {
 }
 
 struct StatsOverlay: View {
-    @ObservedObject var client: PhoneClient
+    let client: PhoneClient
+    @ObservedObject var telemetry: LiveTelemetry
 
     var body: some View {
-        let s = client.stats
+        let s = telemetry.stats
         VStack(alignment: .leading, spacing: 2) {
             if let st = client.stream {
                 Text("\(st.width)×\(st.height) · \(st.codec == .h264 ? "H.264" : "H.265") · \(client.transport?.rawValue ?? "")")

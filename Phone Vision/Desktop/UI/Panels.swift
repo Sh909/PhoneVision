@@ -256,10 +256,9 @@ struct CameraPanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
                     if k.awbLock && c.whiteBalance == .auto { Toggle("Bloquear balance de blancos", isOn: binding(\.awbLock)) }
-                    if let live = client.camera.live, live.kelvin > 0 {
-                        Text("Ahora: \(live.kelvin) K, tinte \(String(format: "%+.0f", live.tintValue))")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
+                    // Always present (placeholder until known) so the card never changes height.
+                    Text(client.camera.live.map { $0.kelvin > 0 ? "Ahora: \($0.kelvin) K, tinte \(String(format: "%+.0f", $0.tintValue))" : "Ahora: —" } ?? "Ahora: —")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                     if k.colorGains {
                         LabeledSlider(title: "Calidez", value: binding(\.warmth), range: -1...1, format: { String(format: "%+.2f", $0) })
                         LabeledSlider(title: "Matiz", value: binding(\.tint), range: -1...1, format: { String(format: "%+.2f", $0) })
@@ -310,6 +309,8 @@ struct CameraPanel: View {
                 Card(title: "En vivo") {
                     Text("ISO \(live.iso) · \(shutter(live.exposureTimeNs)) · \(afName(live.afState)) · \(zoomLabel(live.zoomRatio))")
                         .font(.callout.monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
             Button("Restablecer controles") { client.setControls(CameraControls()) }
@@ -361,6 +362,9 @@ struct CameraPanel: View {
     }
 }
 
+/// Slider that does not fight the user: while dragging it shows its own value, sends at most
+/// ~15 updates per second and the exact value on release, and ignores the iPhone's echo
+/// until the finger is up. Fixed-width value text, so the layout never shifts.
 struct LabeledSlider: View {
     let title: String
     @Binding var value: Float
@@ -368,18 +372,51 @@ struct LabeledSlider: View {
     var step: Float? = nil
     let format: (Float) -> String
 
+    @State private var draft: Float = 0
+    @State private var editing = false
+    @State private var lastSent = Date.distantPast
+
+    private func clamped(_ v: Float) -> Float { min(max(v, range.lowerBound), range.upperBound) }
+
+    private var shown: Float { editing ? draft : clamped(value) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title)
-                Spacer()
-                Text(format(value)).foregroundStyle(.secondary).monospacedDigit()
+                Text(title).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(format(shown))
+                    .font(.body.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(minWidth: 84, alignment: .trailing)
             }
-            if let step {
-                Slider(value: $value, in: range, step: step)
+            slider
+        }
+    }
+
+    @ViewBuilder private var slider: some View {
+        let binding = Binding<Float>(get: { shown }, set: { v in
+            draft = v
+            // Throttle while dragging; the exact value goes out on release.
+            if !editing || Date().timeIntervalSince(lastSent) > 1.0 / 15 {
+                lastSent = Date()
+                value = v
+            }
+        })
+        let changed: (Bool) -> Void = { isEditing in
+            if isEditing {
+                draft = clamped(value)
+                editing = true
             } else {
-                Slider(value: $value, in: range)
+                editing = false
+                if draft != value { value = draft }
             }
+        }
+        if let step {
+            Slider(value: binding, in: range, step: step, onEditingChanged: changed)
+        } else {
+            Slider(value: binding, in: range, onEditingChanged: changed)
         }
     }
 }

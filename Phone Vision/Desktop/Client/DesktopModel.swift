@@ -35,12 +35,11 @@ final class DesktopModel: ObservableObject {
         autoConnect = settings.autoConnect
         manualHost = settings.lastManualHost
         trusted = trust.phones
-        // Re-publish client changes so views observing the model refresh too.
-        client.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
+        // Views observe the client, the assists and the telemetry directly: forwarding their
+        // (frequent) changes here would redraw the whole window several times a second.
         vcam.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         client.pipeline.vcam = vcam.feeder
         client.pipeline.analyzer = assists.analyzer
-        assists.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         wifi.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
     }
 

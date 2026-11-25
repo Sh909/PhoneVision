@@ -34,6 +34,12 @@ enum PeakingColor: String, CaseIterable, Identifiable {
     }
 }
 
+@MainActor
+final class HistogramModel: ObservableObject {
+    /// Luma histogram (64 bins, 0…1).
+    @Published var bins: [Double] = []
+}
+
 /// Preview assistants (like a camera monitor): grid, aspect guides, level, focus peaking,
 /// zebras, histogram and mirror. Persisted in UserDefaults.
 @MainActor
@@ -53,8 +59,8 @@ final class PreviewAssists: ObservableObject {
     @Published var histogram: Bool { didSet { d.set(histogram, forKey: "pv.assist.histogram"); sync() } }
     @Published var mirror: Bool { didSet { d.set(mirror, forKey: "pv.assist.mirror") } }
 
-    /// Latest luma histogram (64 bins, 0…1), when enabled.
-    @Published private(set) var histogramBins: [Double] = []
+    /// Latest luma histogram (~8 Hz), in its own object so only the histogram view refreshes.
+    let histogramModel = HistogramModel()
 
     let analyzer = FrameAnalyzer()
 
@@ -69,14 +75,15 @@ final class PreviewAssists: ObservableObject {
         zebraLevel = d.object(forKey: "pv.assist.zebraLevel") as? Double ?? 95
         histogram = d.bool(forKey: "pv.assist.histogram")
         mirror = d.bool(forKey: "pv.assist.mirror")
-        analyzer.onHistogram = { [weak self] bins in Task { @MainActor in self?.histogramBins = bins } }
+        let model = histogramModel
+        analyzer.onHistogram = { bins in Task { @MainActor in model.bins = bins } }
         sync()
     }
 
     private func sync() {
         analyzer.configure(.init(peaking: peaking, peakingColor: peakingColor.rgb, peakingThreshold: peakingThreshold,
                                  zebras: zebras, zebraLevel: zebraLevel / 100, histogram: histogram))
-        if !histogram { histogramBins = [] }
+        if !histogram { histogramModel.bins = [] }
     }
 }
 #endif
