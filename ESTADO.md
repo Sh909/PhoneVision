@@ -266,6 +266,21 @@ en la Mac (en zsh, `log` a secas es otro comando) y los informes de fallo del iP
 `xcrun devicectl device info files --device <UDID> --domain-type systemCrashLogs` y
 `xcrun devicectl device copy from … --source "<archivo>.ips"`.
 
+## Cámara de la Mac sin iPhone y efectos de macOS (27/11)
+
+- La Mac ya podía usar su cámara sin iPhone (barra lateral → «Cámaras de la Mac» → «Usar»); la copia
+  de /Applications era del 25/11 a las 13:27, anterior a esa función. Ahora la pantalla vacía
+  («Conecta tu iPhone») también tiene el botón **«Usar la cámara de la Mac»** (abre la última usada o
+  la integrada). Probado sin iPhone: 1920×1080 a 30 fps y escena «Mac».
+- «Filtro de suavizado» con la cámara del MacBook Air: los efectos de macOS (luz de estudio, retrato,
+  fondo, encuadre centrado) estaban apagados, y el desenfoque de fondo de PhoneVision no toca la cara
+  (con él apagado se ve igual). Es el procesado propio de la cámara; macOS no deja a las apps
+  quitarlo, así que no hay opción para eso. Lo que sí se añadió: con una cámara de la Mac abierta, la
+  barra lateral avisa en naranja si macOS aplica algún efecto y el botón **«Efectos de video de
+  macOS…»** abre el panel del sistema (`AVCaptureDevice.showSystemUserInterface(.videoEffects)`);
+  las apps solo pueden leer esos efectos, no cambiarlos.
+- Idea pendiente si hace falta: un control opcional de nitidez para la cámara de la Mac.
+
 ## Para retomar
 
 Estado al cerrar el 27/11 (Wi-Fi arreglado, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño

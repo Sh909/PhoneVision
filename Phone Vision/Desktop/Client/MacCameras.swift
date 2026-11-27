@@ -10,11 +10,15 @@ final class MacCameras: ObservableObject {
     @Published private(set) var activeID: String?
     @Published private(set) var startingID: String?
     @Published var error: String?
+    /// macOS video effects (Control Center) applied to the open camera, e.g. «Luz de estudio».
+    /// Apps can only read them; the user turns them off in the system panel.
+    @Published private(set) var systemEffects: [String] = []
 
     weak var client: PhoneClient?
     private let capture = MacCameraCapture()
     private let queue = DispatchQueue(label: "pv-mac-camera-control")
     private var bag: Set<AnyCancellable> = []
+    private var effectsTimer: Timer?
 
     init() {
         refresh()
@@ -67,6 +71,7 @@ final class MacCameras: ObservableObject {
                 case .success:
                     activeID = d.id
                     UserDefaults.standard.set(d.id, forKey: "pv.macCamera.last")
+                    watchSystemEffects()
                     client?.macCameraOpened(MacCameraInfo(id: d.id, name: d.name, width: dims.width, height: dims.height, fps: fps))
                 case .failure(let e):
                     error = e.localizedDescription
@@ -92,8 +97,39 @@ final class MacCameras: ObservableObject {
     func stop() {
         client?.macCameraClosed()
         activeID = nil
+        effectsTimer?.invalidate()
+        effectsTimer = nil
+        systemEffects = []
         let capture = capture
         queue.async { capture.stop() }
+    }
+
+    /// Opens macOS's video effects panel (Portrait, Studio Light, background…): the only way the
+    /// system offers to turn them off.
+    func openSystemVideoEffects() {
+        AVCaptureDevice.showSystemUserInterface(.videoEffects)
+    }
+
+    /// The effects can change at any time from Control Center: poll them while a camera is open.
+    private func watchSystemEffects() {
+        effectsTimer?.invalidate()
+        refreshSystemEffects()
+        effectsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.refreshSystemEffects() }
+        }
+    }
+
+    private func refreshSystemEffects() {
+        guard let id = activeID, let d = AVCaptureDevice(uniqueID: id) else { systemEffects = []; return }
+        var list: [String] = []
+        if d.isStudioLightActive { list.append("Luz de estudio") }
+        if d.isPortraitEffectActive { list.append("Retrato") }
+        if d.isBackgroundReplacementActive { list.append("Fondo") }
+        if d.isCenterStageActive { list.append("Encuadre centrado") }
+        if list != systemEffects {
+            systemEffects = list
+            Log.info("macOS video effects on \(d.localizedName): \(list.isEmpty ? "none" : list.joined(separator: ", "))")
+        }
     }
 
     private static let deniedText = "PhoneVision no tiene permiso para la cámara: actívalo en Ajustes del Sistema → Privacidad y seguridad → Cámara"

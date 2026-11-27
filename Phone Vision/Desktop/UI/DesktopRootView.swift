@@ -197,6 +197,12 @@ struct DeviceSidebar: View {
                               actionTitle: "Usar") { macCameras.use(d) }
                 }
                 if macCameras.activeID != nil {
+                    if !macCameras.systemEffects.isEmpty {
+                        Text("macOS aplica: \(macCameras.systemEffects.joined(separator: ", "))")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                    Button("Efectos de video de macOS…") { macCameras.openSystemVideoEffects() }
+                        .help("macOS no deja a las apps quitar sus efectos (retrato, luz de estudio, fondo); se desactivan en este panel del sistema")
                     Button("Cerrar la cámara de la Mac") { macCameras.stop() }
                 }
                 if let e = macCameras.error { Text(e).font(.caption).foregroundStyle(.orange) }
@@ -290,6 +296,7 @@ struct PreviewArea: View {
     @State private var focusPoint: CGPoint?
     @State private var focusToken = 0
     @State private var showStats = true
+    @ObservedObject private var macCameras = DesktopModel.shared.macCameras
 
     private var rotation: Int { ((client.displayStream?.sensorOrientation ?? 0) + client.userRotation) % 360 }
 
@@ -346,7 +353,8 @@ struct PreviewArea: View {
             case .disconnected:
                 Image(systemName: "iphone.gen3.radiowaves.left.and.right").font(.system(size: 52)).foregroundStyle(.secondary)
                 Text("Conecta tu iPhone").font(.title2)
-                Text("Por cable o elige uno en «iPhone en la red». Abre PhoneVision en el iPhone.")
+                Text("Por cable o elige uno en «iPhone en la red». Abre PhoneVision en el iPhone.\nO trabaja sin iPhone con la cámara de la Mac.")
+                    .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
             case .connecting, .reconnecting, .connected, .pairing, .streaming:
                 ProgressView().controlSize(.large)
@@ -354,6 +362,22 @@ struct PreviewArea: View {
             }
             if let e = client.error {
                 Text(e).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 420)
+            }
+            // Working without an iPhone: the Mac's own camera is one click away.
+            if !macCameras.devices.isEmpty {
+                Button {
+                    macCameras.openDefault()
+                } label: {
+                    Label(macCameras.startingID != nil ? "Abriendo la cámara de la Mac…" : "Usar la cámara de la Mac",
+                          systemImage: "web.camera")
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(macCameras.startingID != nil)
+                .padding(.top, 8)
+                if let e = macCameras.error {
+                    Text(e).font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 420)
+                }
             }
         }
         .foregroundStyle(.white)
