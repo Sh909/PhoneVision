@@ -19,16 +19,71 @@ struct TransportError: Error, LocalizedError {
 }
 
 /// Runs `body` and fails with `TransportError` if it takes longer than `seconds`.
+///
+/// On timeout `body` is cancelled but NOT awaited: a task group would wait for it, and a
+/// continuation that ignores cancellation (an NWConnection stuck in `.preparing` while the phone
+/// is gone) would then hang the caller forever — the Mac stayed in "Reconectando…" for good.
 func withTimeout<T>(_ seconds: Double, _ what: String, _ body: @escaping () async throws -> T) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask { try await body() }
-        group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw TransportError(what)
+    let gate = TimeoutGate<T>()
+    return try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
+            guard gate.arm(cont) else { return }
+            let work = Task {
+                do { gate.finish(.success(try await body())) } catch { gate.finish(.failure(error)) }
+            }
+            let timer = Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                gate.finish(.failure(TransportError(what)))
+            }
+            gate.track(work: work, timer: timer)
         }
-        defer { group.cancelAll() }
-        guard let first = try await group.next() else { throw TransportError(what) }
-        return first
+    } onCancel: {
+        gate.finish(.failure(CancellationError()))
+    }
+}
+
+/// Resumes the `withTimeout` continuation exactly once and cancels whichever task lost.
+private final class TimeoutGate<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cont: CheckedContinuation<T, Error>?
+    private var done = false
+    private var pending: Result<T, Error>?
+    private var tasks: [Task<Void, Never>] = []
+
+    /// False when the caller was cancelled before the continuation existed (resumed at once).
+    func arm(_ c: CheckedContinuation<T, Error>) -> Bool {
+        lock.lock()
+        if done, let r = pending {
+            pending = nil
+            lock.unlock()
+            c.resume(with: r)
+            return false
+        }
+        cont = c
+        lock.unlock()
+        return true
+    }
+
+    func track(work: Task<Void, Never>, timer: Task<Void, Never>) {
+        lock.lock()
+        let finished = done
+        if !finished { tasks = [work, timer] }
+        lock.unlock()
+        if finished { work.cancel(); timer.cancel() }
+    }
+
+    func finish(_ r: Result<T, Error>) {
+        lock.lock()
+        guard !done else { lock.unlock(); return }
+        done = true
+        let c = cont
+        cont = nil
+        if c == nil { pending = r }
+        let t = tasks
+        tasks = []
+        lock.unlock()
+        t.forEach { $0.cancel() }
+        c?.resume(with: r)
     }
 }
 

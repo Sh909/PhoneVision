@@ -523,6 +523,8 @@ final class PhoneClient: ObservableObject {
             case .posix(let code) where code == .ECONNREFUSED:
                 return "No se pudo conectar: ¿está abierta PhoneVision en el iPhone?"
             case .posix(let code) where code == .ETIMEDOUT: return "El iPhone no respondió a tiempo"
+            case .posix(let code) where code == .ECONNRESET:
+                return "El iPhone cortó la conexión (¿se cerró o pasó a segundo plano PhoneVision en el iPhone?)"
             case .tls: return "Error de TLS con el iPhone"
             default: break
             }

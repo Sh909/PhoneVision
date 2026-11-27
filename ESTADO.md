@@ -3,7 +3,7 @@
 **Alcance (25/11): solo ecosistema Apple, iPhone ↔ Mac.** Se quitaron el soporte de Android
 (adb), las referencias al PC y las pruebas contra Kotlin; la app de iOS es solo para iPhone.
 
-Última actualización: **25 de noviembre de 2026**. Contexto general: [`README.md`](README.md).
+Última actualización: **27 de noviembre de 2026**. Contexto general: [`README.md`](README.md).
 
 ## Resumen
 
@@ -242,9 +242,33 @@ Medido con el iPhone 15 por cable a 1080p30 (compilación Debug):
 - Bundle id `com.angelfernandez.phonevision`, equipo `TD8HH27CU5`, Mac registrada como
   dispositivo de desarrollo.
 
+## Arreglado: el Wi-Fi se cortaba con «error 54» (27/11)
+
+Síntoma: la Mac conectaba por Wi-Fi y al segundo mostraba «Network.NWError error 54 - Connection
+reset by peer»; después se quedaba para siempre en «Reconectando…». Eran dos fallos:
+
+1. **La app del iPhone se cerraba al empezar el stream** (informe `Phone Vision-2026-11-27-095747.ips`
+   del iPhone). Con la lente ultra gran angular (`built-in_video:5`, enfoque fijo en el iPhone 15),
+   `automaticallyAdjustsFaceDrivenAutoFocusEnabled` lanza una excepción. Ahora el enfoque y la
+   exposición por caras solo se tocan si la lente los admite, y `faceDriven` en las capacidades
+   refleja eso (`CameraStreamer.swift`). Por cable fallaba igual: dependía de la lente, no del Wi-Fi.
+2. **`withTimeout` no vencía nunca** si la operación ignoraba la cancelación (un `NWConnection`
+   atascado en `.preparing` con el iPhone caído): el grupo de tareas esperaba a la operación. Ahora
+   responde al vencer el plazo y cancela la operación sin esperarla (`FramedConnection.swift`).
+   Afectaba a conexión, saludo, emparejamiento y usbmuxd. Dos casos nuevos en `Tests/Protocol`.
+
+Además, el error 54 se muestra como «El iPhone cortó la conexión…». Probado en el iPhone 15 por
+Wi-Fi con la ultra gran angular: reconexión automática, 1080p30, ~50 ms, 0 descartes, sin informes
+de fallo nuevos.
+
+Cómo se diagnosticó (útil otra vez): `/usr/bin/log show --info --predicate 'subsystem == "PhoneVision"'`
+en la Mac (en zsh, `log` a secas es otro comando) y los informes de fallo del iPhone con
+`xcrun devicectl device info files --device <UDID> --domain-type systemCrashLogs` y
+`xcrun devicectl device copy from … --source "<archivo>.ips"`.
+
 ## Para retomar
 
-Estado al cerrar el 25/11: todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
+Estado al cerrar el 27/11 (Wi-Fi arreglado, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
 estudio en directo para iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi) y cámaras de la Mac (integrada, USB,

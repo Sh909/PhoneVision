@@ -116,6 +116,18 @@ check(p == nil && d == nil, "wrong PIN rejected")
 (p, d) = await pair(phonePin: "000001", macPin: "000001", phoneFp: fp, macSeesFp: "11" + fp.dropFirst(2))
 check(p == nil && d == nil, "man in the middle (different certificate) rejected")
 
+// MARK: Timeouts (a body that ignores cancellation, like an NWConnection stuck in .preparing)
+let timeoutStart = Date()
+var timedOut = false
+do {
+    _ = try await withTimeout(0.3, "timeout") {
+        try await withCheckedThrowingContinuation { (_: CheckedContinuation<Int, Error>) in }  // never resumes
+    }
+} catch let e as TransportError { timedOut = e.message == "timeout" }
+check(timedOut && Date().timeIntervalSince(timeoutStart) < 2, "timeout returns even if the body ignores cancellation")
+let quick = try? await withTimeout(2, "timeout") { 42 }
+check(quick == 42, "timeout passes the result through")
+
 // MARK: Tap to focus on a fixed canvas (geometry)
 func near(_ a: (Double, Double)?, _ b: (Double, Double), _ eps: Double = 0.005) -> Bool {
     guard let a else { return false }

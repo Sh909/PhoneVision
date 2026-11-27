@@ -631,7 +631,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         let f = d.activeFormat
         c.stabilizationModes = [.off] + Self.stabilizationMap.filter { f.isVideoStabilizationModeSupported($0.1) }.map(\.0)
         c.smoothFocus = d.isSmoothAutoFocusSupported
-        c.faceDriven = true
+        c.faceDriven = Self.supportsFaceDrivenFocus(d) || Self.supportsFaceDrivenExposure(d)
         c.videoHdr = f.isVideoHDRSupported
         c.lowLightBoost = d.isLowLightBoostSupported
         c.portraitEffect = f.isPortraitEffectSupported
@@ -772,11 +772,18 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
 
         // Video-friendly focus and exposure.
         if d.isSmoothAutoFocusSupported { d.isSmoothAutoFocusEnabled = c.smoothFocus } else { c.smoothFocus = false }
-        d.automaticallyAdjustsFaceDrivenAutoFocusEnabled = c.faceDriven
-        d.automaticallyAdjustsFaceDrivenAutoExposureEnabled = c.faceDriven
-        if !c.faceDriven {
-            d.isFaceDrivenAutoFocusEnabled = false
-            d.isFaceDrivenAutoExposureEnabled = false
+        // Face-driven AF/AE throw (NSInvalidArgumentException → crash) on cameras without
+        // autofocus / exposure point of interest, e.g. the iPhone 15 fixed-focus ultra-wide.
+        let faceAF = Self.supportsFaceDrivenFocus(d)
+        let faceAE = Self.supportsFaceDrivenExposure(d)
+        if !faceAF && !faceAE { c.faceDriven = false }
+        if faceAF {
+            d.automaticallyAdjustsFaceDrivenAutoFocusEnabled = c.faceDriven
+            if !c.faceDriven { d.isFaceDrivenAutoFocusEnabled = false }
+        }
+        if faceAE {
+            d.automaticallyAdjustsFaceDrivenAutoExposureEnabled = c.faceDriven
+            if !c.faceDriven { d.isFaceDrivenAutoExposureEnabled = false }
         }
         if d.activeFormat.isVideoHDRSupported {
             d.automaticallyAdjustsVideoHDREnabled = false
@@ -790,6 +797,14 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             c.lowLightBoost = false
         }
         controls = c
+    }
+
+    static func supportsFaceDrivenFocus(_ d: AVCaptureDevice) -> Bool {
+        d.isFocusPointOfInterestSupported && d.isFocusModeSupported(.continuousAutoFocus)
+    }
+
+    static func supportsFaceDrivenExposure(_ d: AVCaptureDevice) -> Bool {
+        d.isExposurePointOfInterestSupported && d.isExposureModeSupported(.continuousAutoExposure)
     }
 
     static let stabilizationMap: [(Stabilization, AVCaptureVideoStabilizationMode)] = [
