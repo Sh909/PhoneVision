@@ -8,7 +8,8 @@ enum AudioSourceKind: String, CaseIterable, Identifiable, Codable, Hashable {
     var id: String { rawValue }
 }
 
-/// Which audio goes into the Mac recordings: the iPhone's microphone, a Mac microphone, or none.
+/// Which audio goes into the Mac recordings: the iPhone's microphone, a Mac microphone, or none,
+/// plus (optionally) the screen capture's audio, mixed with the Mac microphone or on its own.
 /// Independent of the scenes (like a live-production app's audio).
 @MainActor
 final class AudioSources: ObservableObject {
@@ -17,8 +18,14 @@ final class AudioSources: ObservableObject {
     @Published private(set) var devices: [MacMicDevice] = []
     @Published private(set) var running = false
     @Published var error: String?
+    /// Volume of the screen audio in the mix (0…1.5).
+    @Published var screenVolume: Float { didSet { d.set(screenVolume, forKey: "pv.audio.screenVolume"); updateMixer() } }
+    /// The screen audio is going into the recordings now.
+    @Published private(set) var screenAudioActive = false
 
     weak var client: PhoneClient?
+    weak var screen: ScreenSource?
+    let mixer = AudioMixer()
     private let capture = MacMicCapture()
     private let queue = DispatchQueue(label: "pv-mac-mic-control")
     private let d = UserDefaults.standard
@@ -30,6 +37,7 @@ final class AudioSources: ObservableObject {
     init() {
         source = AudioSourceKind(rawValue: d.string(forKey: "pv.audio.source") ?? "") ?? .phone
         micID = d.string(forKey: "pv.audio.mic")
+        screenVolume = d.object(forKey: "pv.audio.screenVolume") as? Float ?? 1
         devices = MacMicDevice.all()
         let center = NotificationCenter.default
         Publishers.Merge(center.publisher(for: AVCaptureDevice.wasConnectedNotification),
@@ -39,11 +47,33 @@ final class AudioSources: ObservableObject {
             .store(in: &bag)
     }
 
-    func attach(client: PhoneClient) {
+    func attach(client: PhoneClient, screen: ScreenSource) {
         self.client = client
+        self.screen = screen
         let pipeline = client.pipeline
-        capture.onPacket = { pipeline.macAudio($0) }
+        let mixer = mixer
+        mixer.onPacket = { pipeline.macAudio($0) }
+        capture.onPCM = { sb, us in mixer.push(.mic, sb, hostUs: us) }
+        screen.capture.onAudio = { sb, us in mixer.push(.app, sb, hostUs: us) }
+        Publishers.Merge(screen.$running.map { _ in () }, screen.$settings.map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateMixer() }
+            .store(in: &bag)
         apply()
+    }
+
+    /// Screen audio level (dBFS), for the meter.
+    var screenLevel: Float { mixer.appLevelDb }
+
+    /// Feeds the mixer what is on: the Mac microphone (source "Mac") and the screen audio
+    /// (captured, and the source is not the iPhone's microphone, which is not mixed).
+    private func updateMixer() {
+        guard let client else { return }
+        let screenOn = screen.map { $0.running && $0.settings.audio } == true && source != .phone
+        mixer.configure(mic: source == .mac && running, app: screenOn, micGain: 1, appGain: screenVolume)
+        client.pipeline.macAudioOn = (source == .mac && running) || screenOn
+        client.macMicRunning = (source == .mac && running) || screenOn
+        if screenAudioActive != screenOn { screenAudioActive = screenOn }
     }
 
     /// The microphone in use: the chosen one if it is connected, else the first.
@@ -58,6 +88,7 @@ final class AudioSources: ObservableObject {
         guard let client else { return }
         client.audioSource = source
         client.pipeline.audioSource = source
+        updateMixer()
         guard source == .mac else { stopMic(); return }
         if running && !restart { return }
         guard let mic = selected else { error = "No hay ningún micrófono en la Mac"; stopMic(); return }
@@ -84,14 +115,14 @@ final class AudioSources: ObservableObject {
                 case .success: running = true
                 case .failure(let e): running = false; error = e.localizedDescription
                 }
-                client.macMicRunning = running
+                updateMixer()
             }
         }
     }
 
     private func stopMic() {
         running = false
-        client?.macMicRunning = false
+        updateMixer()
         let capture = capture
         queue.async { capture.stop() }
     }

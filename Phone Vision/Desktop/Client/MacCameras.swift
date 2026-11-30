@@ -40,7 +40,8 @@ final class MacCameras: ObservableObject {
         }
     }
 
-    func use(_ d: MacCameraDevice) {
+    /// `makeMain`: show it as the main picture (false when it is opened for the window).
+    func use(_ d: MacCameraDevice, makeMain: Bool = true) {
         guard startingID == nil, activeID != d.id else { return }
         error = nil
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -49,7 +50,7 @@ final class MacCameras: ObservableObject {
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] ok in
                 Task { @MainActor [weak self] in
-                    if ok { self?.use(d) } else { self?.error = Self.deniedText }
+                    if ok { self?.use(d, makeMain: makeMain) } else { self?.error = Self.deniedText }
                 }
             }
             return
@@ -72,7 +73,7 @@ final class MacCameras: ObservableObject {
                     activeID = d.id
                     UserDefaults.standard.set(d.id, forKey: "pv.macCamera.last")
                     watchSystemEffects()
-                    client?.macCameraOpened(MacCameraInfo(id: d.id, name: d.name, width: dims.width, height: dims.height, fps: fps))
+                    client?.macCameraOpened(MacCameraInfo(id: d.id, name: d.name, width: dims.width, height: dims.height, fps: fps), makeMain: makeMain)
                 case .failure(let e):
                     error = e.localizedDescription
                 }
@@ -83,13 +84,13 @@ final class MacCameras: ObservableObject {
     /// For scenes: the last Mac camera used, else the built-in one, else the first. False when
     /// the Mac has no camera.
     @discardableResult
-    func openDefault() -> Bool {
+    func openDefault(makeMain: Bool = true) -> Bool {
         refresh()
         let last = UserDefaults.standard.string(forKey: "pv.macCamera.last")
         guard let d = devices.first(where: { $0.id == last })
                 ?? devices.first(where: { $0.kind == "Integrada" }) ?? devices.first else { return false }
         if activeID == d.id { return true }
-        use(d)
+        use(d, makeMain: makeMain)
         return true
     }
 

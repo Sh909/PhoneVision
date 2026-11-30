@@ -18,6 +18,7 @@ final class DesktopModel: ObservableObject {
     let assists = PreviewAssists()
     let background = BackgroundEffects()
     let macCameras = MacCameras()
+    let screenSource = ScreenSource()
     let scenes = Scenes()
     let audioSources = AudioSources()
 
@@ -46,9 +47,10 @@ final class DesktopModel: ObservableObject {
         client.pipeline.analyzer = assists.analyzer
         client.pipeline.background = background.processor
         macCameras.client = client
-        scenes.attach(client: client, macCameras: macCameras)
-        audioSources.attach(client: client)
-        client.$mainIsMac.sink { [weak self] mac in self?.background.macSourceActive = mac }.store(in: &bag)
+        screenSource.client = client
+        scenes.attach(client: client, macCameras: macCameras, screen: screenSource)
+        audioSources.attach(client: client, screen: screenSource)
+        client.$mainSource.sink { [weak self] k in self?.background.macSourceActive = k == .mac }.store(in: &bag)
         background.onAuxRequest = { [weak self] r in self?.client.auxRequest = r }
         client.auxRequest = background.auxRequest
         wifi.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
@@ -63,6 +65,8 @@ final class DesktopModel: ObservableObject {
         if let hp = env["PHONEVISION_CONNECT_TCP"], let colon = hp.lastIndex(of: ":"), let port = UInt16(hp[hp.index(after: colon)...]) {
             connect(.tcp(host: String(hp[..<colon]), port: port), label: hp)
         }
+        // Diagnostics: start the saved screen capture at launch.
+        if env["PHONEVISION_SCREEN"] == "1" { Task { await screenSource.start(makeMain: true) } }
         poll()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.poll() }
@@ -118,7 +122,8 @@ final class DesktopModel: ObservableObject {
     // MARK: Auto-connect
 
     private func autoConnectIfNeeded() {
-        guard autoConnect else { return }
+        // Diagnostics: a second instance for tests leaves the iPhone alone.
+        guard autoConnect, ProcessInfo.processInfo.environment["PHONEVISION_NO_AUTOCONNECT"] != "1" else { return }
         let allUsb: [(ConnectTarget, String)] = iphones.map { (.iphoneUsb($0), label($0)) }
         silentUsb.formIntersection(allUsb.map(\.0.key))
         let usbTargets = allUsb.filter { !silentUsb.contains($0.0.key) }

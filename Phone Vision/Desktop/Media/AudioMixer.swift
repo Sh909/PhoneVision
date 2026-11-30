@@ -1,0 +1,136 @@
+#if os(macOS)
+import Foundation
+import AVFoundation
+
+/// Mixes the Mac's own audio for the recordings: a microphone and the screen's audio (an app
+/// or the whole system, from ScreenCaptureKit), at 48 kHz mono, then encodes it to AAC.
+///
+/// The microphone drives the output when it is on (it never stops); otherwise the screen
+/// audio does. The other input is buffered and added sample by sample; if it runs ahead
+/// (its clock drifts) the excess is dropped, if it runs dry silence is used.
+final class AudioMixer: @unchecked Sendable {
+    enum Input { case mic, app }
+
+    private let queue = DispatchQueue(label: "pv-audio-mixer", qos: .userInitiated)
+    private let lock = NSLock()
+    private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(AudioEncoder.sampleRate),
+                                       channels: 1, interleaved: false)!
+    private var converters: [Input: (AVAudioFormat, AVAudioConverter)] = [:]
+    private var micFifo: [Float] = []
+    private var appFifo: [Float] = []
+    private var micOn = false
+    private var appOn = false
+    private var micGainValue: Float = 1
+    private var appGainValue: Float = 1
+    private var appLevel: Float = -160
+    private var encoder: AudioEncoder?
+
+    private static let maxBacklog = AudioEncoder.sampleRate / 4      // 250 ms
+    private static let keepBacklog = AudioEncoder.sampleRate / 20    // 50 ms
+
+    /// AAC packets (host clock), for the recorder.
+    var onPacket: ((VideoPacket) -> Void)?
+
+    func configure(mic: Bool, app: Bool, micGain: Float, appGain: Float) {
+        lock.lock()
+        if mic != micOn || app != appOn { micFifo.removeAll(); appFifo.removeAll() }
+        if !mic && !app { encoder = nil }
+        micOn = mic
+        appOn = app
+        micGainValue = micGain
+        appGainValue = appGain
+        lock.unlock()
+    }
+
+    /// Screen audio level (dBFS) for the meter.
+    var appLevelDb: Float { lock.lock(); defer { lock.unlock() }; return appLevel }
+
+    var isProducing: Bool { lock.lock(); defer { lock.unlock() }; return micOn || appOn }
+
+    func push(_ input: Input, _ sb: CMSampleBuffer, hostUs: Int64) {
+        queue.async { [weak self] in self?.mix(input, sb, hostUs: hostUs) }
+    }
+
+    // MARK: Mixing (mixer queue)
+
+    private func mix(_ input: Input, _ sb: CMSampleBuffer, hostUs: Int64) {
+        guard let samples = mono(input, sb) else { return }
+        lock.lock()
+        let enabled = input == .mic ? micOn : appOn
+        guard enabled else { lock.unlock(); return }
+        if input == .app { appLevel = Self.levelDb(samples) }
+        let master: Input = micOn ? .mic : .app
+        guard input == master else {
+            // Buffered until the master asks for it.
+            if input == .app { appFifo += samples; trim(&appFifo) } else { micFifo += samples; trim(&micFifo) }
+            lock.unlock()
+            return
+        }
+        let gain = input == .mic ? micGainValue : appGainValue
+        var out = samples.map { $0 * gain }
+        let otherOn = input == .mic ? appOn : micOn
+        if otherOn {
+            let otherGain = input == .mic ? appGainValue : micGainValue
+            var fifo = input == .mic ? appFifo : micFifo
+            let n = min(out.count, fifo.count)
+            for i in 0..<n { out[i] += fifo[i] * otherGain }
+            fifo.removeFirst(n)
+            if input == .mic { appFifo = fifo } else { micFifo = fifo }
+        }
+        for i in out.indices { out[i] = min(max(out[i], -1), 1) }
+        if encoder == nil {
+            encoder = AudioEncoder { [weak self] p in self?.onPacket?(p) }
+        }
+        let enc = encoder
+        lock.unlock()
+        guard let enc, let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(out.count)) else { return }
+        buf.frameLength = AVAudioFrameCount(out.count)
+        out.withUnsafeBufferPointer { src in buf.floatChannelData![0].update(from: src.baseAddress!, count: out.count) }
+        enc.encode(buf, ptsUs: hostUs)
+    }
+
+    /// A slave input that runs ahead keeps only the latest 50 ms.
+    private func trim(_ fifo: inout [Float]) {
+        if fifo.count > Self.maxBacklog { fifo.removeFirst(fifo.count - Self.keepBacklog) }
+    }
+
+    /// The buffer as 48 kHz mono float samples.
+    private func mono(_ input: Input, _ sb: CMSampleBuffer) -> [Float]? {
+        guard let fd = CMSampleBufferGetFormatDescription(sb),
+              let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(fd) else { return nil }
+        var asbd = asbdPtr.pointee
+        let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sb))
+        guard frames > 0, let inFormat = AVAudioFormat(streamDescription: &asbd),
+              let pcm = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: frames) else { return nil }
+        pcm.frameLength = frames
+        guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sb, at: 0, frameCount: Int32(frames), into: pcm.mutableAudioBufferList) == noErr else { return nil }
+        var conv = converters[input]
+        if conv == nil || conv!.0 != inFormat {
+            guard let c = AVAudioConverter(from: inFormat, to: format) else { return nil }
+            conv = (inFormat, c)
+            converters[input] = conv
+        }
+        guard let converter = conv?.1 else { return nil }
+        let capacity = AVAudioFrameCount(Double(frames) * format.sampleRate / inFormat.sampleRate) + 64
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
+        var fed = false
+        var error: NSError?
+        converter.convert(to: out, error: &error) { _, status in
+            if fed { status.pointee = .noDataNow; return nil }
+            fed = true
+            status.pointee = .haveData
+            return pcm
+        }
+        guard error == nil, out.frameLength > 0, let ch = out.floatChannelData?[0] else { return nil }
+        return Array(UnsafeBufferPointer(start: ch, count: Int(out.frameLength)))
+    }
+
+    private static func levelDb(_ s: [Float]) -> Float {
+        guard !s.isEmpty else { return -160 }
+        var sum: Float = 0
+        for v in s { sum += v * v }
+        let rms = (sum / Float(s.count)).squareRoot()
+        return rms > 0 ? 20 * log10(rms) : -160
+    }
+}
+#endif

@@ -2,6 +2,7 @@
 import Foundation
 import AVFoundation
 import CoreVideo
+import CoreImage
 
 struct ClientStats: Equatable {
     var receivedFps: Double = 0
@@ -49,13 +50,16 @@ final class MediaPipeline: @unchecked Sendable {
     private var latestFrame: CVPixelBuffer?
     private var decoderDescription: String?
     private var userRotationValue = 0
-    private var macSource = false
+    private var mainKind: SourceKind = .phone
+    private var overlayKind: SourceKind?
     private var audioSourceValue: AudioSourceKind = .phone
+    private var macAudioOnValue = false
     private var pipSettings = PipSettings()
     private var canvasSettings = CanvasSettings()
     /// Latest frame of the second source (picture in picture), with its rotation and arrival time.
     private var pipFrame: (buffer: CVPixelBuffer, rotation: Int, us: Int64)?
     private let compositor = PipCompositor()
+    private let cutout = PersonCutout()
     /// One main frame at a time through the effect / composition / output stages: at a source
     /// switch the old source's last frame and the new one's first can arrive on two threads,
     /// and Vision, the compositor and their buffer pools are not made for concurrent use.
@@ -72,17 +76,30 @@ final class MediaPipeline: @unchecked Sendable {
     /// Background blur / colour / image (preview, virtual webcam and Mac recording).
     var background: BackgroundProcessor?
 
-    /// The Mac's own camera is the picture: iPhone frames keep being decoded (switching back is
-    /// instant and the phone camera is not reopened) but are not shown, sent or recorded.
-    var isMacSource: Bool {
-        get { lock.lock(); defer { lock.unlock() }; return macSource }
+    /// The source that is the picture. The others keep running (iPhone frames keep being
+    /// decoded, so switching back is instant and the phone camera is not reopened) but are not
+    /// shown, sent or recorded, except the one in the picture-in-picture window.
+    var mainSource: SourceKind {
+        get { lock.lock(); defer { lock.unlock() }; return mainKind }
         set {
             lock.lock()
-            macSource = newValue
+            guard newValue != mainKind else { lock.unlock(); return }
+            mainKind = newValue
             pipFrame = nil
             let fading = transitionFrom != nil
             lock.unlock()
             if !fading { flushDisplay() }   // a fade keeps the old picture until the new one arrives
+        }
+    }
+
+    /// The source drawn in the picture-in-picture window (nil = none).
+    var overlaySource: SourceKind? {
+        get { lock.lock(); defer { lock.unlock() }; return overlayKind }
+        set {
+            lock.lock()
+            if newValue != overlayKind { pipFrame = nil }
+            overlayKind = newValue
+            lock.unlock()
         }
     }
 
@@ -112,6 +129,9 @@ final class MediaPipeline: @unchecked Sendable {
         }
     }
 
+    /// Where the picture-in-picture window is on the output (for the preview's handles).
+    var pipLayout: PipLayout? { compositor.lastLayout }
+
     /// Fixed output size (or the main picture's own size).
     var canvas: CanvasSettings {
         get { lock.lock(); defer { lock.unlock() }; return canvasSettings }
@@ -124,10 +144,16 @@ final class MediaPipeline: @unchecked Sendable {
         set { lock.lock(); audioSourceValue = newValue; lock.unlock() }
     }
 
-    /// One AAC frame from the Mac microphone (this Mac's clock).
+    /// The Mac's own audio (microphone and/or screen audio, mixed) goes into the recordings.
+    var macAudioOn: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return macAudioOnValue }
+        set { lock.lock(); macAudioOnValue = newValue; lock.unlock() }
+    }
+
+    /// One AAC frame of the Mac's mixed audio (this Mac's clock).
     func macAudio(_ p: VideoPacket) {
         lock.lock()
-        guard audioSourceValue == .mac, let rec = recorderRef else { lock.unlock(); return }
+        guard macAudioOnValue, let rec = recorderRef else { lock.unlock(); return }
         // A copied iPhone stream keeps the iPhone's clock: move the Mac audio onto it.
         let remote = rec.reencode ? nil : clock.localToRemote(p.captureTimeUs)
         lock.unlock()
@@ -142,7 +168,12 @@ final class MediaPipeline: @unchecked Sendable {
 
     /// One frame from the Mac camera (capture time on this Mac's clock).
     func macFrame(_ pb: CVPixelBuffer, captureUs: Int64) {
-        display(pb, captureUs: captureUs, local: true)
+        display(pb, captureUs: captureUs, source: .mac)
+    }
+
+    /// One frame of the screen capture (this Mac's clock).
+    func screenFrame(_ pb: CVPixelBuffer, captureUs: Int64) {
+        display(pb, captureUs: captureUs, source: .screen)
     }
 
     /// Mask / disparity computed on the phone (reader thread).
@@ -208,14 +239,14 @@ final class MediaPipeline: @unchecked Sendable {
 
     var lastFrame: CVPixelBuffer? { lock.lock(); defer { lock.unlock() }; return latestFrame }
 
-    /// The iPhone's picture went away: clear the screen only if it was the main picture (a Mac
-    /// camera on screen keeps going), and drop its picture-in-picture frame.
+    /// The iPhone's picture went away: clear the screen only if it was the main picture (another
+    /// source on screen keeps going), and drop its picture-in-picture frame.
     func flushPhonePicture() {
         lock.lock()
-        let macMain = macSource
-        if macMain { pipFrame = nil }
+        let phoneMain = mainKind == .phone
+        if !phoneMain && overlayKind == .phone { pipFrame = nil }
         lock.unlock()
-        if !macMain { flushDisplay() }
+        if phoneMain { flushDisplay() }
     }
 
     func flushDisplay() {
@@ -287,7 +318,7 @@ final class MediaPipeline: @unchecked Sendable {
         if decoder?.codec != s.codec {
             decoder?.invalidate()
             let d = VideoDecoder(codec: s.codec)
-            d.onFrame = { [weak self] pb, capture in self?.display(pb, captureUs: capture, local: false) }
+            d.onFrame = { [weak self] pb, capture in self?.display(pb, captureUs: capture, source: .phone) }
             decoder = d
             lock.lock(); decoderDescription = d.description; lock.unlock()
         }
@@ -299,42 +330,51 @@ final class MediaPipeline: @unchecked Sendable {
         }
     }
 
-    private func display(_ decoded: CVPixelBuffer, captureUs: Int64, local: Bool) {
+    private func display(_ decoded: CVPixelBuffer, captureUs: Int64, source: SourceKind) {
+        let local = source != .phone   // this Mac's clock
         lock.lock()
         // Only the main source reaches the screen, the virtual webcam and the recording; the
-        // other one is kept for the picture-in-picture window (or ignored).
+        // window's source is kept for the picture-in-picture window, the rest is ignored.
         let pipConfig = pipSettings
         let canvasConfig = canvasSettings
-        guard local == macSource else {
-            if pipConfig.enabled {
+        guard source == mainKind else {
+            if pipConfig.enabled && source == overlayKind {
                 pipFrame = (decoded, local ? 0 : (stream?.sensorOrientation ?? 0), monotonicTimeUs())
             }
             lock.unlock()
             return
         }
-        let rotation0 = (local ? 0 : (stream?.sensorOrientation ?? 0)) + userRotationValue
+        // "Girar 90°" turns cameras, not a screen capture.
+        let rotation0 = (local ? 0 : (stream?.sensorOrientation ?? 0)) + (source == .screen ? 0 : userRotationValue)
         let bg = background
+        let overlay = overlayKind
         // A window frame older than a second is not drawn (that source stopped).
         let second = pipFrame.flatMap { monotonicTimeUs() - $0.us < 1_000_000 ? $0 : nil }
         lock.unlock()
         renderLock.lock()
         defer { renderLock.unlock() }
         // The source may have switched while this frame waited: then it is not the main one.
-        lock.lock(); let stillMain = local == macSource; lock.unlock()
+        lock.lock(); let stillMain = source == mainKind; lock.unlock()
         guard stillMain else { return }
         // Background effect: the processor returns an upright frame, so no rotation after it.
         var pb = decoded
         var rotation = rotation0
-        if let bg, bg.isActive, let processed = bg.process(decoded, rotation: rotation0, captureUs: captureUs, phoneData: !local) {
+        if source.isCamera, let bg, bg.isActive, let processed = bg.process(decoded, rotation: rotation0, captureUs: captureUs, phoneData: !local) {
             pb = processed
             rotation = 0
         }
         // Picture in picture: always an upright composition while it is on (even before the
         // second source has a frame), so the preview never has to change its rotation.
         // A fixed canvas is composed too (every source lands at the same size).
+        // Presenter cut-out: the person mask of the window's camera.
+        var pipMask: CIImage?
+        if pipConfig.enabled, pipConfig.cutout, overlay?.isCamera == true, let sec = second {
+            pipMask = cutout.mask(sec.buffer, rotation: sec.rotation)
+        }
         if pipConfig.enabled || canvasConfig.size != .auto,
            let composed = compositor.compose(main: pb, mainRotation: rotation, pip: pipConfig.enabled ? second?.buffer : nil,
-                                             pipRotation: second?.rotation ?? 0, settings: pipConfig, canvas: canvasConfig) {
+                                             pipRotation: second?.rotation ?? 0, settings: pipConfig, canvas: canvasConfig,
+                                             pipMask: pipMask) {
             pb = composed
             rotation = 0
         }

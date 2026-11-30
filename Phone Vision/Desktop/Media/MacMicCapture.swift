@@ -18,18 +18,19 @@ struct MacMicDevice: Identifiable, Hashable {
     }
 }
 
-/// Captures one Mac microphone and encodes it to AAC 48 kHz mono (the same format as the
-/// iPhone's), with capture times on this Mac's host clock. Also reports the input level.
+/// Captures one Mac microphone and hands its PCM buffers, with capture times on this Mac's
+/// host clock, to `onPCM` (the mixer encodes them). Also reports the input level.
 final class MacMicCapture: NSObject, @unchecked Sendable, AVCaptureAudioDataOutputSampleBufferDelegate {
     private let session = AVCaptureSession()
     private let output = AVCaptureAudioDataOutput()
     private let queue = DispatchQueue(label: "pv-mac-mic", qos: .userInitiated)
     private let lock = NSLock()
-    private var encoder: AudioEncoder?
-    private var handler: ((VideoPacket) -> Void)?
+    private var running = false
+    private var handler: ((CMSampleBuffer, Int64) -> Void)?
     private var levelDb: Float = -160
 
-    var onPacket: ((VideoPacket) -> Void)? {
+    /// PCM buffer and the host time (µs) of its first sample.
+    var onPCM: ((CMSampleBuffer, Int64) -> Void)? {
         get { lock.lock(); defer { lock.unlock() }; return handler }
         set { lock.lock(); handler = newValue; lock.unlock() }
     }
@@ -58,20 +59,19 @@ final class MacMicCapture: NSObject, @unchecked Sendable, AVCaptureAudioDataOutp
             if session.canAddOutput(output) { session.addOutput(output) }
         }
         session.commitConfiguration()
-        let enc = AudioEncoder { [weak self] packet in self?.onPacket?(packet) }
-        lock.lock(); encoder = enc; levelDb = -160; lock.unlock()
+        lock.lock(); running = true; levelDb = -160; lock.unlock()
         session.startRunning()
         Log.info("Mac microphone \(device.localizedName)")
     }
 
     func stop() {
         if session.isRunning { session.stopRunning() }
-        lock.lock(); encoder = nil; levelDb = -160; lock.unlock()
+        lock.lock(); running = false; levelDb = -160; lock.unlock()
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         lock.lock()
-        let enc = encoder
+        let deliver = running ? handler : nil
         if let ch = connection.audioChannels.first { levelDb = ch.averagePowerLevel }
         lock.unlock()
         // The session clock can be the audio device's (it drifts from the host clock).
@@ -81,7 +81,7 @@ final class MacMicCapture: NSObject, @unchecked Sendable, AVCaptureAudioDataOutp
             let converted = CMSyncConvertTime(pts, from: clock, to: CMClockGetHostTimeClock())
             if converted.isNumeric { host = converted }
         }
-        enc?.encode(sampleBuffer, hostTime: host)
+        deliver?(sampleBuffer, host.safeMicroseconds)
     }
 }
 #endif

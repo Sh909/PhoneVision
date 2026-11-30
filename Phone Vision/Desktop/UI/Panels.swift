@@ -452,7 +452,7 @@ struct CapturePanel: View {
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large).disabled(client.stream == nil || client.videoSource != .phone)
             }
-            Card(title: client.videoSource != .phone ? "Grabar en la Mac (cámara de la Mac)"
+            Card(title: client.mainSource == .screen ? "Grabar en la Mac (lo que se ve)" : client.videoSource != .phone ? "Grabar en la Mac (cámara de la Mac)"
                  : DesktopModel.shared.background.active ? "Grabar en la Mac (con el fondo)" : "Grabar en la Mac (sin recodificar)") {
                 if let r = cap.pcRecording {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in

@@ -37,7 +37,13 @@ struct DesktopCommands: Commands {
 
 enum InspectorTab: String, CaseIterable, Identifiable {
     case stream = "Video", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
+    // Second bar: sources (images, text… will join the screen later).
+    case screen = "Pantalla"
     var id: String { rawValue }
+
+    /// The two bars, top to bottom. Every bar has `columns` equal cells, so both line up.
+    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen]]
+    static let columns = 5
 }
 
 struct DesktopRootView: View {
@@ -73,6 +79,7 @@ struct DesktopRootView: View {
                                 case .guides: AssistPanel(assists: model.assists)
                                 case .capture: CapturePanel(client: client)
                                 case .audio: AudioPanel(client: client)
+                                case .screen: ScreenPanel(source: model.screenSource, client: client, audio: model.audioSources)
                                 }
                             }
                             .padding(12)
@@ -126,8 +133,16 @@ struct InspectorTabBar: View, Equatable {
     static func == (a: InspectorTabBar, b: InspectorTabBar) -> Bool { a.selection == b.selection }
 
     var body: some View {
+        VStack(spacing: 6) {
+            ForEach(InspectorTab.rows.indices, id: \.self) { r in
+                bar(InspectorTab.rows[r])
+            }
+        }
+    }
+
+    private func bar(_ tabs: [InspectorTab]) -> some View {
         HStack(spacing: 2) {
-            ForEach(InspectorTab.allCases) { t in
+            ForEach(tabs) { t in
                 let selected = t == selection
                 Button { selection = t } label: {
                     Text(t.rawValue)
@@ -141,6 +156,10 @@ struct InspectorTabBar: View, Equatable {
                 .buttonStyle(.plain)
                 .accessibilityLabel(t.rawValue)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+            // Empty cells keep the same width as the bar above (room for future sources).
+            ForEach(tabs.count..<max(InspectorTab.columns, tabs.count), id: \.self) { _ in
+                Color.clear.frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
             }
         }
         .padding(2)
@@ -319,6 +338,8 @@ struct PreviewArea: View {
             } else {
                 statusOverlay
             }
+            // Drag the picture-in-picture box (only the box takes clicks).
+            PipHandles(client: client, mirror: assists.mirror)
             if let f = focusPoint {
                 RoundedRectangle(cornerRadius: 3).stroke(Color.yellow, lineWidth: 2)
                     .frame(width: 70, height: 70)
@@ -429,6 +450,9 @@ struct StatsOverlay: View {
             if case .mac(_, let name, let w, let h, _) = client.videoSource {
                 Text("Cámara de la Mac: \(name)")
                 Text("\(w)×\(h) · \(String(format: "%.0f", s.displayedFps)) fps · latencia \(ms(s.latencyMs))")
+            } else if case .screen(let name, let w, let h, _) = client.videoSource {
+                Text("Pantalla: \(name)").lineLimit(1).truncationMode(.middle)
+                Text("\(w)×\(h) · \(String(format: "%.0f", s.displayedFps)) fps")
             } else {
             if let st = client.stream {
                 Text("\(st.width)×\(st.height) · \(st.codec == .h264 ? "H.264" : "H.265") · \(client.transport?.rawValue ?? "")")

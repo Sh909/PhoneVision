@@ -52,6 +52,26 @@ struct CanvasSettings: Equatable, Codable {
     }
 }
 
+/// A picture source of the Mac app. More kinds (images, text…) can be added later.
+enum SourceKind: String, Codable, CaseIterable, Identifiable, Hashable {
+    case phone, mac, screen
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .phone: return "iPhone"
+        case .mac: return "Mac"
+        case .screen: return "Pantalla"
+        }
+    }
+    /// Cameras (they can carry a person; the screen cannot).
+    var isCamera: Bool { self != .screen }
+}
+
+enum PipShape: String, Codable, CaseIterable, Identifiable, Hashable {
+    case rectangle = "Rectángulo", rounded = "Redondeado", circle = "Círculo"
+    var id: String { rawValue }
+}
+
 /// Picture in picture: the second source in a small window over the main one.
 struct PipSettings: Equatable, Codable {
     var enabled = false
@@ -59,6 +79,80 @@ struct PipSettings: Equatable, Codable {
     /// Window width as a fraction of the picture width.
     var size: Double = 0.3
     var rounded = true
+    /// Which source goes in the window (nil = the other camera, as before screens existed).
+    var source: SourceKind?
+    /// Free position: the window's centre as a fraction of the picture (top-left origin),
+    /// set by dragging it on the preview. nil = in `corner`.
+    var x: Double?
+    var y: Double?
+    /// Presenter cut-out: only the person, without background or frame (camera sources).
+    var cutout = false
+    var shape: PipShape = .rounded
+    var border = true
+    /// Border colour, sRGB 0…1.
+    var borderColor: [Double] = [1, 1, 1]
+    var shadow = false
+
+    static let sizeRange: ClosedRange<Double> = 0.08...0.8
+
+    init() {}
+
+    /// Tolerant decoding: settings and scenes saved by older versions lack the newer fields,
+    /// and a missing key must not throw away the whole saved layout.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = PipSettings()
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
+        corner = try c.decodeIfPresent(PipCorner.self, forKey: .corner) ?? d.corner
+        size = try c.decodeIfPresent(Double.self, forKey: .size) ?? d.size
+        rounded = try c.decodeIfPresent(Bool.self, forKey: .rounded) ?? d.rounded
+        source = try c.decodeIfPresent(SourceKind.self, forKey: .source)
+        x = try c.decodeIfPresent(Double.self, forKey: .x)
+        y = try c.decodeIfPresent(Double.self, forKey: .y)
+        cutout = try c.decodeIfPresent(Bool.self, forKey: .cutout) ?? d.cutout
+        // Before shapes existed, "rounded" chose between the two rectangles.
+        shape = try c.decodeIfPresent(PipShape.self, forKey: .shape) ?? (rounded ? .rounded : .rectangle)
+        border = try c.decodeIfPresent(Bool.self, forKey: .border) ?? d.border
+        borderColor = try c.decodeIfPresent([Double].self, forKey: .borderColor) ?? d.borderColor
+        shadow = try c.decodeIfPresent(Bool.self, forKey: .shadow) ?? d.shadow
+    }
+
+    /// The window's picture is cropped to a square for the circle.
+    func contentSize(_ content: CGSize) -> CGSize {
+        guard shape == .circle && !cutout else { return content }
+        let side = min(content.width, content.height)
+        return CGSize(width: side, height: side)
+    }
+
+    /// The window's rectangle on a canvas (top-left origin) for content of `content` size.
+    func rect(canvas: CGSize, content: CGSize) -> CGRect {
+        let content = contentSize(content)
+        var w = canvas.width * CGFloat(min(max(size, Self.sizeRange.lowerBound), Self.sizeRange.upperBound))
+        var h = w * content.height / max(content.width, 1)
+        // A tall (portrait) window is capped at 90 % of the height.
+        if h > canvas.height * 0.9 { h = canvas.height * 0.9; w = h * content.width / max(content.height, 1) }
+        let margin = canvas.width * 0.025
+        var origin: CGPoint
+        if let x, let y {
+            origin = CGPoint(x: canvas.width * CGFloat(x) - w / 2, y: canvas.height * CGFloat(y) - h / 2)
+        } else {
+            let left = corner == .topLeft || corner == .bottomLeft
+            let top = corner == .topLeft || corner == .topRight
+            // A cut-out presenter stands on the bottom edge instead of floating above it.
+            let bottomMargin = cutout ? 0 : margin
+            origin = CGPoint(x: left ? margin : canvas.width - w - margin, y: top ? margin : canvas.height - h - bottomMargin)
+        }
+        origin.x = min(max(origin.x, 0), max(canvas.width - w, 0))
+        origin.y = min(max(origin.y, 0), max(canvas.height - h, 0))
+        return CGRect(origin: origin, size: CGSize(width: w, height: h)).integral
+    }
+}
+
+/// Where the window was last drawn, for the preview's drag handles: the output size and the
+/// window's rectangle as fractions of it (top-left origin).
+struct PipLayout: Equatable {
+    var output: CGSize
+    var rect: CGRect
 }
 
 /// Composes the main frame (upright) with the second source in a corner window, on the GPU,
@@ -67,10 +161,20 @@ final class PipCompositor: @unchecked Sendable {
     private let context = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!])
     private var pool: CVPixelBufferPool?
     private var poolSize = CGSize.zero
+    private let layoutLock = NSLock()
+    private var layout: PipLayout?
+    private var layoutUs: Int64 = 0
+
+    /// The window as drawn on the latest composed frame (nil when none was drawn lately).
+    var lastLayout: PipLayout? {
+        layoutLock.lock(); defer { layoutLock.unlock() }
+        return monotonicTimeUs() - layoutUs < 500_000 ? layout : nil
+    }
 
     /// `canvas`: fixed output size (nil = the main picture's own size). `pip` is drawn when given.
+    /// `pipMask`: person mask of the window's (upright) picture for the presenter cut-out.
     func compose(main: CVPixelBuffer, mainRotation: Int, pip: CVPixelBuffer?, pipRotation: Int, settings s: PipSettings,
-                 canvas fixed: CanvasSettings = CanvasSettings()) -> CVPixelBuffer? {
+                 canvas fixed: CanvasSettings = CanvasSettings(), pipMask: CIImage? = nil) -> CVPixelBuffer? {
         var base = Self.upright(main, mainRotation)
         if let size = fixed.size.size {
             base = Self.place(base, on: size, fit: fixed.fit)
@@ -79,24 +183,70 @@ final class PipCompositor: @unchecked Sendable {
         var out = base
         if let pip {
             var p = Self.upright(pip, pipRotation)
-            // Width from the setting; a tall (portrait) window is capped at 70 % of the height.
-            var w = canvas.width * CGFloat(min(max(s.size, 0.1), 0.6))
-            var h = w * p.extent.height / max(p.extent.width, 1)
-            if h > canvas.height * 0.7 { h = canvas.height * 0.7; w = h * p.extent.width / max(p.extent.height, 1) }
-            let margin = canvas.width * 0.025
-            let left = s.corner == .topLeft || s.corner == .bottomLeft
-            let top = s.corner == .topLeft || s.corner == .topRight
+            var cutMask = pipMask
+            if s.contentSize(p.extent.size) != p.extent.size {
+                // Circle: the centred square of the picture.
+                let side = min(p.extent.width, p.extent.height)
+                let square = CGRect(x: (p.extent.width - side) / 2, y: (p.extent.height - side) / 2, width: side, height: side)
+                let shift = CGAffineTransform(translationX: -square.minX, y: -square.minY)
+                p = p.cropped(to: square).transformed(by: shift)
+                cutMask = cutMask?.cropped(to: square).transformed(by: shift)
+            }
+            let top = s.rect(canvas: canvas.size, content: p.extent.size)
+            layoutLock.lock()
+            layout = PipLayout(output: canvas.size, rect: CGRect(x: top.minX / canvas.width, y: top.minY / canvas.height,
+                                                                 width: top.width / canvas.width, height: top.height / canvas.height))
+            layoutUs = monotonicTimeUs()
+            layoutLock.unlock()
             // Core Image's origin is the bottom-left corner.
-            let rect = CGRect(x: left ? margin : canvas.width - w - margin,
-                              y: top ? canvas.height - h - margin : margin, width: w, height: h).integral
-            p = p.transformed(by: CGAffineTransform(scaleX: rect.width / p.extent.width, y: rect.height / p.extent.height))
-                .transformed(by: CGAffineTransform(translationX: rect.minX, y: rect.minY))
-            let radius = s.rounded ? min(rect.width, rect.height) * 0.08 : 0
-            // Thin light frame so the window stands out on any background.
+            let rect = CGRect(x: top.minX, y: canvas.height - top.maxY, width: top.width, height: top.height)
+            let place = CGAffineTransform(scaleX: rect.width / p.extent.width, y: rect.height / p.extent.height)
+                .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+            p = p.transformed(by: place)
+            let shadowOffset = CGAffineTransform(translationX: canvas.width * 0.004, y: -canvas.width * 0.006)
+            let shadowBlur = canvas.width / 160
+            if s.cutout {
+                // Presenter cut-out: only the person, no frame. Until the first mask exists the
+                // window is not drawn (better than flashing the room behind).
+                if let m = cutMask?.transformed(by: place) {
+                    if s.shadow {
+                        // The silhouette's own shadow.
+                        let shade = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.55)).cropped(to: rect)
+                            .applyingFilter("CIBlendWithMask", parameters: [
+                                kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: m,
+                            ])
+                            .transformed(by: shadowOffset)
+                            .clampedToExtent().applyingGaussianBlur(sigma: shadowBlur).cropped(to: canvas)
+                        out = shade.composited(over: out)
+                    }
+                    out = p.applyingFilter("CIBlendWithMask", parameters: [
+                        kCIInputBackgroundImageKey: out, kCIInputMaskImageKey: m,
+                    ])
+                }
+                guard let buffer = makeBuffer(canvas.size) else { return nil }
+                context.render(out.cropped(to: canvas), to: buffer, bounds: canvas, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+                return buffer
+            }
+            let radius: CGFloat
+            switch s.shape {
+            case .rectangle: radius = 0
+            case .rounded: radius = min(rect.width, rect.height) * 0.08
+            case .circle: radius = min(rect.width, rect.height) / 2
+            }
             let border = max(2, canvas.width / 640)
-            out = Self.roundedRect(rect.insetBy(dx: -border, dy: -border), radius: radius + border,
-                                   color: CIColor(red: 1, green: 1, blue: 1, alpha: 0.85))
-                .composited(over: out)
+            if s.shadow {
+                let shade = Self.roundedRect(rect, radius: radius, color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.6))
+                    .transformed(by: shadowOffset)
+                    .clampedToExtent().applyingGaussianBlur(sigma: shadowBlur).cropped(to: canvas)
+                out = shade.composited(over: out)
+            }
+            if s.border {
+                // A thin frame so the window stands out on any background.
+                let c = s.borderColor + [1, 1, 1]
+                out = Self.roundedRect(rect.insetBy(dx: -border, dy: -border), radius: radius > 0 ? radius + border : 0,
+                                       color: CIColor(red: c[0], green: c[1], blue: c[2], alpha: 0.9))
+                    .composited(over: out)
+            }
             let mask = Self.roundedRect(rect, radius: radius, color: .white)
             out = p.applyingFilter("CIBlendWithMask", parameters: [
                 kCIInputBackgroundImageKey: out, kCIInputMaskImageKey: mask,

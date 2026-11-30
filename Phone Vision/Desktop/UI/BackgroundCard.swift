@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import AppKit
 
 /// "Fondo": blur, solid colour or image behind the person, computed on the Mac (Vision).
 /// Applies to the preview, the virtual webcam and the Mac recording.
@@ -158,44 +159,115 @@ private struct ProcessingTime: View {
 #endif
 
 #if os(macOS)
-/// "Imagen en imagen": the iPhone and a Mac camera at once, one of them in a corner window.
+/// "Imagen en imagen": one source as the main picture and another one in a window over it
+/// (iPhone, Mac camera or screen).
 struct PipCard: View {
     @ObservedObject var client: PhoneClient
-
-    private enum Main: String, CaseIterable, Hashable { case phone = "iPhone", mac = "Mac" }
+    var title = "Imagen en imagen"
 
     var body: some View {
-        Card(title: "Imagen en imagen") {
-            Toggle("Mostrar la otra fuente en una ventana", isOn: Binding(get: { client.pip.enabled }, set: { client.pip.enabled = $0 }))
-            if client.macCamera == nil {
-                Text("Abre una cámara de la Mac en la barra lateral («Usar») para combinarla con el iPhone.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else if client.stream == nil {
-                Text("Conecta el iPhone para verlo junto a la cámara de la Mac.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+        Card(title: title) {
+            Toggle("Mostrar otra fuente en un recuadro", isOn: Binding(get: { client.pip.enabled }, set: { client.pip.enabled = $0 }))
             HStack(spacing: 10) {
                 Text("Principal")
-                EqualSegments(options: Main.allCases, selection: Binding(
-                    get: { client.mainIsMac ? .mac : .phone },
-                    set: { client.setMain(mac: $0 == .mac) })) { $0.rawValue }
-                    .disabled(client.macCamera == nil)
-                Button { client.setMain(mac: !client.mainIsMac) } label: { Image(systemName: "arrow.left.arrow.right") }
-                    .buttonStyle(.borderless)
-                    .help("Intercambiar la principal y la ventana")
-                    .disabled(client.macCamera == nil)
+                EqualSegments(options: SourceKind.allCases, selection: Binding(
+                    get: { client.mainSource }, set: { show($0) })) { $0.label }
             }
             if client.pip.enabled {
                 HStack(spacing: 10) {
+                    Text("Recuadro")
+                    let others = SourceKind.allCases.filter { $0 != client.mainSource }
+                    EqualSegments(options: others, selection: Binding(
+                        get: { client.overlaySource ?? others[0] },
+                        set: { k in
+                            var p = client.pip
+                            p.source = k
+                            client.pip = p
+                            open(k, makeMain: false)
+                        })) { $0.label }
+                    Button { swap() } label: { Image(systemName: "arrow.left.arrow.right") }
+                        .buttonStyle(.borderless)
+                        .help("Intercambiar la principal y el recuadro")
+                }
+                if let o = client.overlaySource, !client.isAvailable(o) {
+                    if o == .phone {
+                        Text("Conecta el iPhone para verlo en el recuadro.").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Button(o == .mac ? "Abrir la cámara de la Mac" : "Empezar la captura de pantalla") { open(o, makeMain: false) }
+                    }
+                }
+                HStack(spacing: 10) {
                     Text("Esquina")
                     EqualSegments(options: PipCorner.allCases, selection: Binding(
-                        get: { client.pip.corner }, set: { client.pip.corner = $0 })) { $0.symbol }
+                        get: { client.pip.corner },
+                        set: { c in var p = client.pip; p.corner = c; p.x = nil; p.y = nil; client.pip = p })) { $0.symbol }
                 }
-                LabeledSlider(title: "Tamaño", value: Binding(get: { Float(client.pip.size) }, set: { client.pip.size = Double($0) }),
-                              range: 0.15...0.5) { "\(Int(($0 * 100).rounded())) %" }
-                Toggle("Esquinas redondeadas", isOn: Binding(get: { client.pip.rounded }, set: { client.pip.rounded = $0 }))
+                HStack(spacing: 10) {
+                    Text("Tamaño")
+                    EqualSegments(options: [0.2, 0.3, 0.45], selection: Binding(
+                        get: { [0.2, 0.3, 0.45].min(by: { abs($0 - client.pip.size) < abs($1 - client.pip.size) })! },
+                        set: { client.pip.size = $0 })) { $0 == 0.2 ? "Pequeño" : $0 == 0.3 ? "Mediano" : "Grande" }
+                }
+                LabeledSlider(title: "", value: Binding(get: { Float(client.pip.size) }, set: { client.pip.size = Double($0) }),
+                              range: Float(PipSettings.sizeRange.lowerBound)...Float(PipSettings.sizeRange.upperBound)) { "\(Int(($0 * 100).rounded())) %" }
+                Text("También puedes mover el recuadro arrastrándolo en la vista previa, y cambiar su tamaño desde una esquina.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if client.overlaySource?.isCamera == true {
+                    Toggle("Recortar a la persona (sin fondo)", isOn: Binding(get: { client.pip.cutout }, set: { client.pip.cutout = $0 }))
+                        .help("Solo tu figura encima de la imagen, sin recuadro ni fondo, como un presentador")
+                }
+                if !(client.pip.cutout && client.overlaySource?.isCamera == true) {
+                    HStack(spacing: 10) {
+                        Text("Forma")
+                        EqualSegments(options: PipShape.allCases, selection: Binding(
+                            get: { client.pip.shape }, set: { client.pip.shape = $0 })) { $0.rawValue }
+                    }
+                    HStack {
+                        Toggle("Borde", isOn: Binding(get: { client.pip.border }, set: { client.pip.border = $0 }))
+                        Spacer()
+                        ColorPicker("Color del borde", selection: borderColor, supportsOpacity: false)
+                            .labelsHidden()
+                            .disabled(!client.pip.border)
+                    }
+                }
+                Toggle("Sombra", isOn: Binding(get: { client.pip.shadow }, set: { client.pip.shadow = $0 }))
             }
         }
+    }
+
+    private var borderColor: Binding<Color> {
+        Binding(
+            get: {
+                let c = client.pip.borderColor + [1, 1, 1]
+                return Color(.sRGB, red: c[0], green: c[1], blue: c[2])
+            },
+            set: { color in
+                guard let ns = NSColor(color).usingColorSpace(.sRGB) else { return }
+                client.pip.borderColor = [Double(ns.redComponent), Double(ns.greenComponent), Double(ns.blueComponent)]
+            })
+    }
+
+    /// Shows `k` as the main picture, opening the Mac camera or the screen capture if needed.
+    private func show(_ k: SourceKind) {
+        if client.isAvailable(k) || k == .phone { client.setMain(k) } else { open(k, makeMain: true) }
+    }
+
+    private func open(_ k: SourceKind, makeMain: Bool) {
+        guard !client.isAvailable(k) else { return }
+        switch k {
+        case .phone: break
+        case .mac: DesktopModel.shared.macCameras.openDefault(makeMain: makeMain)
+        case .screen: Task { await DesktopModel.shared.screenSource.ensureRunning(makeMain: makeMain) }
+        }
+    }
+
+    private func swap() {
+        guard let o = client.overlaySource else { return }
+        let main = client.mainSource
+        var p = client.pip
+        p.source = main
+        client.pip = p
+        show(o)
     }
 }
 #endif
@@ -336,7 +408,7 @@ struct AudioSourceCard: View {
                 Text("Se graba con la imagen en las grabaciones de la Mac. En Zoom o FaceTime elige el micrófono en esa app.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             case .none:
-                Text("Las grabaciones de la Mac se guardan sin sonido.")
+                Text(sources.screenAudioActive ? "Las grabaciones llevan solo el audio de la pantalla (pestaña Pantalla)." : "Las grabaciones de la Mac se guardan sin sonido.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let e = sources.error { Text(e).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }

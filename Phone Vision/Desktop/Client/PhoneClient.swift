@@ -77,9 +77,18 @@ struct MacCameraInfo: Equatable {
     let fps: Int
 }
 
+/// The screen capture that is running (it can be the main picture or the window).
+struct ScreenInfo: Equatable {
+    let name: String
+    let width: Int
+    let height: Int
+    let fps: Int
+}
+
 enum VideoSource: Equatable {
     case phone
     case mac(id: String, name: String, width: Int, height: Int, fps: Int)
+    case screen(name: String, width: Int, height: Int, fps: Int)
 }
 
 /// Mac side of a session with one iPhone. State lives on the
@@ -92,23 +101,55 @@ final class PhoneClient: ObservableObject {
     @Published private(set) var phoneName: String?
     @Published private(set) var phoneId: String?
     @Published private(set) var transport: LinkTransport?
-    @Published private(set) var stream: StreamStarted?
+    @Published private(set) var stream: StreamStarted? { didSet { if (stream == nil) != (oldValue == nil) { updateOverlay() } } }
     /// The Mac camera that is open (it can be the main picture or the picture-in-picture window).
     @Published private(set) var macCamera: MacCameraInfo?
-    /// The Mac camera is the main picture (otherwise the iPhone is).
-    @Published private(set) var mainIsMac = false
-    /// Picture in picture: the other source in a corner window.
+    /// The screen capture that is running.
+    @Published private(set) var screen: ScreenInfo? { didSet { updateOverlay(); updateLocalStatsTimer() } }
+    /// The source that is the main picture.
+    @Published private(set) var mainSource: SourceKind = .phone
+    /// The Mac camera is the main picture.
+    var mainIsMac: Bool { mainSource == .mac }
+    /// Picture in picture: another source in a window over the main one.
     @Published var pip = PipSettings() {
         didSet {
             guard pip != oldValue else { return }
             settings.pip = pip
             pipeline.pip = pip
+            updateOverlay()
             if pip.enabled != oldValue.enabled { stopPassthroughRecording("cambió la composición") }
+        }
+    }
+
+    /// The source in the window: the one chosen, else the other camera (the iPhone when the
+    /// screen is the main picture and it is streaming, else the Mac camera).
+    var overlaySource: SourceKind? { overlay(main: mainSource, pip: pip) }
+
+    /// The window's source for a layout (scenes compare layouts with it).
+    func overlay(main: SourceKind, pip p: PipSettings) -> SourceKind? {
+        guard p.enabled else { return nil }
+        if let s = p.source, s != main { return s }
+        switch main {
+        case .phone: return .mac
+        case .mac: return .phone
+        case .screen: return stream != nil || macCamera == nil ? .phone : .mac
+        }
+    }
+
+    private func updateOverlay() { pipeline.overlaySource = overlaySource }
+
+    /// The source has a picture right now.
+    func isAvailable(_ k: SourceKind) -> Bool {
+        switch k {
+        case .phone: return stream != nil
+        case .mac: return macCamera != nil
+        case .screen: return screen != nil
         }
     }
 
     /// Audio for Mac recordings (set by `AudioSources`).
     var audioSource: AudioSourceKind = .phone
+    /// The Mac's mixed audio (its microphone and/or the screen audio) is being produced.
     var macMicRunning = false
 
     /// Fixed output canvas (recording and virtual webcam keep this size across scenes).
@@ -126,30 +167,59 @@ final class PhoneClient: ObservableObject {
 
     /// What is on screen as the main picture.
     var videoSource: VideoSource {
-        if mainIsMac, let m = macCamera { return .mac(id: m.id, name: m.name, width: m.width, height: m.height, fps: m.fps) }
+        switch mainSource {
+        case .mac:
+            if let m = macCamera { return .mac(id: m.id, name: m.name, width: m.width, height: m.height, fps: m.fps) }
+        case .screen:
+            if let s = screen { return .screen(name: s.name, width: s.width, height: s.height, fps: s.fps) }
+        case .phone:
+            break
+        }
         return .phone
     }
 
     /// Both sources are there, so the window has something to show.
-    var pipAvailable: Bool { macCamera != nil && stream != nil }
+    var pipAvailable: Bool { overlaySource.map(isAvailable) == true && isAvailable(mainSource) }
 
-    func macCameraOpened(_ info: MacCameraInfo) {
+    func macCameraOpened(_ info: MacCameraInfo, makeMain: Bool = true) {
         macCamera = info
-        setMain(mac: true)
-        localStatsTimer?.invalidate()
-        localStatsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self, tickTimer?.isValid != true else { return } // while tick() runs, it does it
-                refreshStats()
-            }
-        }
+        updateOverlay()
+        updateLocalStatsTimer()
+        if makeMain { setMain(.mac) }
     }
 
     func macCameraClosed() {
-        setMain(mac: false)
         macCamera = nil
-        localStatsTimer?.invalidate()
-        localStatsTimer = nil
+        if mainSource == .mac { setMain(screen != nil ? .screen : .phone) }
+        updateOverlay()
+        updateLocalStatsTimer()
+    }
+
+    /// `makeMain`: show it as the main picture (false when it was opened for the window).
+    func screenOpened(_ info: ScreenInfo, makeMain: Bool) {
+        screen = info
+        if makeMain { setMain(.screen) }
+    }
+
+    func screenClosed() {
+        screen = nil
+        if mainSource == .screen { setMain(macCamera != nil ? .mac : .phone) }
+    }
+
+    /// Stats every second while a Mac source runs without the iPhone (tick() does it otherwise).
+    private func updateLocalStatsTimer() {
+        let needed = macCamera != nil || screen != nil
+        if needed && localStatsTimer == nil {
+            localStatsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, tickTimer?.isValid != true else { return } // while tick() runs, it does it
+                    refreshStats()
+                }
+            }
+        } else if !needed {
+            localStatsTimer?.invalidate()
+            localStatsTimer = nil
+        }
     }
 
     /// A recording that copies the iPhone's stream cannot follow a scene change; a re-encoded
@@ -158,13 +228,18 @@ final class PhoneClient: ObservableObject {
         if let r = pipeline.recorder, !r.reencode { stopPcRecording(reason: reason) }
     }
 
-    /// Chooses the main picture. A running Mac recording is closed (it would mix both).
-    func setMain(mac: Bool) {
-        guard mac != mainIsMac, !mac || macCamera != nil else { return }
+    /// Chooses the main picture. A recording copying the iPhone's stream is closed.
+    func setMain(_ k: SourceKind) {
+        guard k != mainSource else { return }
+        if k == .mac && macCamera == nil { return }
+        if k == .screen && screen == nil { return }
         stopPassthroughRecording("cambió la fuente de video")
-        mainIsMac = mac
-        pipeline.isMacSource = mac
+        mainSource = k
+        pipeline.mainSource = k
+        updateOverlay()
     }
+
+    func setMain(mac: Bool) { setMain(mac ? .mac : .phone) }
 
     /// Stream description of what is on screen (for guides, overlays, tap mapping).
     var displayStream: StreamStarted? {
@@ -174,6 +249,9 @@ final class PhoneClient: ObservableObject {
         case .mac(_, _, let w, let h, let fps):
             return StreamStarted(codec: .h264, width: w, height: h, fps: fps, bitrateBps: 0,
                                  sensorOrientation: 0, cameraId: "", lensFacing: "external")
+        case .screen(_, let w, let h, let fps):
+            return StreamStarted(codec: .h264, width: w, height: h, fps: fps, bitrateBps: 0,
+                                 sensorOrientation: 0, cameraId: "", lensFacing: "screen")
         }
     }
     @Published private(set) var error: String?
@@ -666,11 +744,10 @@ final class PhoneClient: ObservableObject {
         switch audioSource {
         case .phone:
             spec = audio.active ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
-        case .mac:
+        case .mac, .none:
+            // The Mac's mix: its microphone and/or the screen audio.
             spec = macMicRunning ? AudioTrackSpec(config: AudioSpecificConfig.make(sampleRate: AudioEncoder.sampleRate, channels: AudioEncoder.channels),
                                                   sampleRate: AudioEncoder.sampleRate, channels: AudioEncoder.channels) : nil
-        case .none:
-            spec = nil
         }
         // Background effect on, or the Mac camera: record what is shown (re-encoded H.264).
         let effect = pipeline.background?.isActive == true
