@@ -33,6 +33,8 @@ final class Scenes: ObservableObject {
     @Published var scenes: [SceneLayout] { didSet { save() } }
     @Published var transition: SceneTransition { didSet { d.set(transition.rawValue, forKey: "pv.scenes.transition") } }
     @Published var message: String?
+    /// The scene applied last (its images are the ones shown).
+    @Published private(set) var activeID: UUID?
 
     weak var client: PhoneClient?
     weak var macCameras: MacCameras?
@@ -110,6 +112,13 @@ final class Scenes: ObservableObject {
         return needed.filter { $0 != .phone && !client.isAvailable($0) }
     }
 
+    /// The scene whose images are shown: the last one applied while it is still what is on
+    /// screen, else a scene matching the screen, else the last one applied.
+    func currentSceneID() -> UUID? {
+        if let a = activeID, let s = scenes.first(where: { $0.id == a }), isLive(s) { return a }
+        return scenes.first(where: isLive)?.id ?? activeID
+    }
+
     func isLive(_ s: SceneLayout) -> Bool {
         guard let c = client, s.mainSource == c.mainSource, s.pip.enabled == c.pip.enabled else { return false }
         guard s.pip.enabled else { return true }
@@ -148,6 +157,7 @@ final class Scenes: ObservableObject {
     private func apply(_ s: SceneLayout) {
         guard let client else { return }
         if transition == .fade { client.pipeline.beginTransition(ms: Self.fadeMs) }
+        activeID = s.id
         client.pip = s.pip
         client.setMain(s.mainSource)
     }
@@ -156,7 +166,9 @@ final class Scenes: ObservableObject {
     func saveCurrent(name: String) {
         guard let client else { return }
         let n = name.trimmingCharacters(in: .whitespaces)
-        scenes.append(SceneLayout(name: n.isEmpty ? "Escena \(scenes.count + 1)" : n, main: client.mainSource, pip: client.pip))
+        let s = SceneLayout(name: n.isEmpty ? "Escena \(scenes.count + 1)" : n, main: client.mainSource, pip: client.pip)
+        scenes.append(s)
+        activeID = s.id
     }
 
     func updateWithCurrent(_ s: SceneLayout) {

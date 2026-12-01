@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct ImagePanel: View {
     @ObservedObject var images: ImageSources
     @ObservedObject var client: PhoneClient
+    @ObservedObject var scenes: Scenes
     @State private var dropping = false
 
     var body: some View {
@@ -67,8 +68,7 @@ struct ImagePanel: View {
             .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 4))
             VStack(alignment: .leading, spacing: 1) {
                 Text(o.name).lineLimit(1).truncationMode(.middle)
-                Text(o.visible ? (o.locked ? "Visible · bloqueada" : "Visible") : "Oculta")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(status(o)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             Button {
@@ -83,6 +83,19 @@ struct ImagePanel: View {
         .background(selected ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { images.selectedID = o.id }
+    }
+
+    private func status(_ o: ImageOverlay) -> String {
+        guard o.visible else { return "Oculta" }
+        var parts: [String] = []
+        if let list = o.scenes {
+            parts.append(list.count == 1 ? "1 escena" : "\(list.count) escenas")
+            if !images.isShown(o) { parts.append("no en esta escena") }
+        } else {
+            parts.append("Todas las escenas")
+        }
+        if o.locked { parts.append("bloqueada") }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: Selected image
@@ -117,6 +130,7 @@ struct ImagePanel: View {
                         .help("No se puede arrastrar en la vista previa ni tapa sus clics")
                 }
             }
+            scenesSection(o)
             HStack {
                 Button { images.bringForward(o.id) } label: { Label("Al frente", systemImage: "square.2.layers.3d.top.filled") }
                 Button { images.sendBackward(o.id) } label: { Label("Atrás", systemImage: "square.2.layers.3d.bottom.filled") }
@@ -126,6 +140,43 @@ struct ImagePanel: View {
             }
             Text("En la vista previa: haz clic en una imagen para elegirla, arrástrala para moverla y tira de una esquina para cambiar su tamaño.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Which scenes show the image: all of them, or the ones ticked.
+    @ViewBuilder
+    private func scenesSection(_ o: ImageOverlay) -> some View {
+        Text("Escenas").font(.callout)
+        Toggle("En todas las escenas", isOn: Binding(
+            get: { o.scenes == nil },
+            set: { all in
+                images.update(o.id) { img in
+                    // "Only here" is the usual intent: start with the scene on screen.
+                    img.scenes = all ? nil : (scenes.currentSceneID().map { [$0] } ?? scenes.scenes.map(\.id))
+                }
+            }))
+        if let list = o.scenes {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(scenes.scenes) { s in
+                    Toggle(isOn: Binding(
+                        get: { list.contains(s.id) },
+                        set: { on in
+                            images.update(o.id) { img in
+                                var ids = img.scenes ?? []
+                                if on { if !ids.contains(s.id) { ids.append(s.id) } } else { ids.removeAll { $0 == s.id } }
+                                img.scenes = ids
+                            }
+                        })) {
+                        HStack(spacing: 4) {
+                            Text(s.name)
+                            if scenes.currentSceneID() == s.id {
+                                Text("· en pantalla").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.leading, 18)
         }
     }
 

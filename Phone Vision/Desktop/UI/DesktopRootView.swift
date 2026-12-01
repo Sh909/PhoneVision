@@ -80,7 +80,7 @@ struct DesktopRootView: View {
                                 case .capture: CapturePanel(client: client)
                                 case .audio: AudioPanel(client: client)
                                 case .screen: ScreenPanel(source: model.screenSource, client: client, audio: model.audioSources)
-                                case .images: ImagePanel(images: model.images, client: client)
+                                case .images: ImagePanel(images: model.images, client: client, scenes: model.scenes)
                                 }
                             }
                             .padding(12)

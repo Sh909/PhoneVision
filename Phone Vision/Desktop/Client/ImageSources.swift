@@ -23,6 +23,8 @@ struct ImageOverlay: Codable, Identifiable, Equatable {
     var visible = true
     /// Locked: it cannot be dragged on the preview (and does not take its clicks).
     var locked = false
+    /// Scenes where it appears (nil = all of them).
+    var scenes: [UUID]?
 
     init(name: String, file: String) {
         self.name = name
@@ -41,6 +43,13 @@ struct ImageOverlay: Codable, Identifiable, Equatable {
         opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1
         visible = try c.decodeIfPresent(Bool.self, forKey: .visible) ?? true
         locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+        scenes = try c.decodeIfPresent([UUID].self, forKey: .scenes)
+    }
+
+    /// Shown in that scene (nil scene = none known: shown).
+    func appears(in scene: UUID?) -> Bool {
+        guard let scenes, let scene else { return true }
+        return scenes.contains(scene)
     }
 }
 
@@ -73,6 +82,8 @@ final class ImageSources: ObservableObject {
     @Published var error: String?
 
     weak var client: PhoneClient?
+    weak var scenes: Scenes?
+    private var bag: Set<AnyCancellable> = []
     /// Loaded pictures (GPU-shared memory), by image.
     private var cache: [UUID: (image: CIImage, size: CGSize)] = [:]
     private let d = UserDefaults.standard
@@ -91,10 +102,26 @@ final class ImageSources: ObservableObject {
         items = d.data(forKey: "pv.images").flatMap { try? JSONDecoder().decode([ImageOverlay].self, from: $0) } ?? []
     }
 
-    func attach(client: PhoneClient) {
+    func attach(client: PhoneClient, scenes: Scenes) {
         self.client = client
+        self.scenes = scenes
+        // The scene on screen decides which images show: re-check when it may have changed.
+        Publishers.Merge4(scenes.$activeID.map { _ in () }, scenes.$scenes.map { _ in () },
+                          client.$mainSource.map { _ in () }, client.$pip.map { _ in () })
+            .receive(on: DispatchQueue.main)   // after the values are set
+            .sink { [weak self] _ in self?.push() }
+            .store(in: &bag)
         push()
     }
+
+    /// The scene whose images are shown now.
+    var currentScene: SceneLayout? {
+        guard let s = scenes, let id = s.currentSceneID() else { return nil }
+        return s.scenes.first { $0.id == id }
+    }
+
+    /// Shown on the output right now (visible and in the current scene).
+    func isShown(_ o: ImageOverlay) -> Bool { o.visible && o.appears(in: scenes?.currentSceneID()) }
 
     var selected: ImageOverlay? { items.first { $0.id == selectedID } }
 
@@ -216,7 +243,8 @@ final class ImageSources: ObservableObject {
     /// stops: it cannot contain them).
     private func push() {
         guard let client else { return }
-        let layers: [ImageLayer] = items.filter(\.visible).compactMap { o in
+        let scene = scenes?.currentSceneID()
+        let layers: [ImageLayer] = items.filter { $0.visible && $0.appears(in: scene) }.compactMap { o in
             guard let l = loaded(o.id) else { return nil }
             return ImageLayer(id: o.id, image: l.image, x: o.x, y: o.y, width: o.width, opacity: o.opacity)
         }

@@ -49,7 +49,7 @@ final class DesktopModel: ObservableObject {
         client.pipeline.background = background.processor
         macCameras.client = client
         screenSource.client = client
-        images.attach(client: client)
+        images.attach(client: client, scenes: scenes)
         scenes.attach(client: client, macCameras: macCameras, screen: screenSource)
         audioSources.attach(client: client, screen: screenSource)
         client.$mainSource.sink { [weak self] k in self?.background.macSourceActive = k == .mac }.store(in: &bag)

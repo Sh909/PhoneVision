@@ -336,6 +336,9 @@ cualquier escena (vista previa, grabación y webcam virtual).
 - Con imágenes visibles la grabación de la Mac se recodifica (`PhoneClient.imagesActive`).
 - Diagnóstico: `PHONEVISION_ADD_IMAGE=/ruta1.png:/ruta2.png` las añade al abrir.
 - Probado: logo PNG transparente y diapositiva sobre la captura de pantalla a 30 fps.
+- **Por escena:** cada imagen tiene `scenes` (nil = todas). `Scenes.activeID` es la última escena
+  aplicada y `currentSceneID()` la que manda (la activa si sigue en pantalla, si no la que coincida).
+  Probado: logo solo en «Pantalla», desaparece en «Pantalla + Mac» y vuelve.
 
 ## Para retomar
 
@@ -355,7 +358,7 @@ estudio en directo para iPhone + Mac:
 
 ### Pendiente (por orden sugerido)
 
-1. Imágenes por escena (en curso).
+1. Fuente **Texto** (en curso).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
