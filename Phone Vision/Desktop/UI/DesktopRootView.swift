@@ -38,11 +38,11 @@ struct DesktopCommands: Commands {
 enum InspectorTab: String, CaseIterable, Identifiable {
     case stream = "Video", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
     // Second bar: sources (images, text… will join the screen later).
-    case screen = "Pantalla"
+    case screen = "Pantalla", images = "Imagen"
     var id: String { rawValue }
 
     /// The two bars, top to bottom. Every bar has `columns` equal cells, so both line up.
-    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen]]
+    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen, .images]]
     static let columns = 5
 }
 
@@ -80,6 +80,7 @@ struct DesktopRootView: View {
                                 case .capture: CapturePanel(client: client)
                                 case .audio: AudioPanel(client: client)
                                 case .screen: ScreenPanel(source: model.screenSource, client: client, audio: model.audioSources)
+                                case .images: ImagePanel(images: model.images, client: client)
                                 }
                             }
                             .padding(12)
@@ -340,6 +341,8 @@ struct PreviewArea: View {
             }
             // Drag the picture-in-picture box (only the box takes clicks).
             PipHandles(client: client, mirror: assists.mirror)
+            // Images above it (they are drawn on top).
+            ImageHandles(images: DesktopModel.shared.images, pipeline: client.pipeline, mirror: assists.mirror)
             if let f = focusPoint {
                 RoundedRectangle(cornerRadius: 3).stroke(Color.yellow, lineWidth: 2)
                     .frame(width: 70, height: 70)

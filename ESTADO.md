@@ -319,13 +319,31 @@ solo **Pantalla**, luego vendrán «Imagen», etc.). Todo probado en la Mac salv
   (`vcprobe`); modo «Aplicación» (VS Code; si la app no tiene ventanas, avisa en vez de mostrar
   negro); anillo de los clics resaltados.
 
+## Imágenes encima de la imagen (30/11)
+
+Pestaña **Imagen** en la segunda barra (junto a Pantalla). Logos, diapositivas o carteles encima de
+cualquier escena (vista previa, grabación y webcam virtual).
+
+- `ImageSources` (lista guardada en `pv.images`; los archivos se copian a
+  `~/Library/Application Support/PhoneVision/Images`), `ImagePanel`, `ImageHandles` (clic para
+  elegir, arrastrar para mover con imán, esquina para el tamaño sin deformar).
+- Cada imagen se decodifica una vez (máx. 2560 px, orientación EXIF) a un búfer IOSurface: no se
+  decodifica ni se sube en cada fotograma. `PipCompositor.compose(images:)` las dibuja al final,
+  por encima de todo (también del presentador recortado); el `compose` ya no sale antes en el
+  recorte.
+- Opciones: tamaño, opacidad, 9 posiciones rápidas y pantalla completa, mostrar/ocultar, bloquear
+  (no toma clics: el recuadro y el toque para enfocar siguen funcionando), orden y quitar.
+- Con imágenes visibles la grabación de la Mac se recodifica (`PhoneClient.imagesActive`).
+- Diagnóstico: `PHONEVISION_ADD_IMAGE=/ruta1.png:/ruta2.png` las añade al abrir.
+- Probado: logo PNG transparente y diapositiva sobre la captura de pantalla a 30 fps.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
 estudio en directo para iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,
-  Continuidad, Vista de escritorio) y captura de pantalla, ventana o aplicación.
+  Continuidad, Vista de escritorio) y captura de pantalla, ventana o aplicación; imágenes encima.
 - **Composición:** imagen en imagen, **escenas** (⌘1…⌘9, corte o fundido), **lienzo fijo**
   (1920×1080, 1080×1920, 1280×720; encajar, rellenar o fondo desenfocado).
 - **Fondo:** desenfocar, color o imagen. La máscara la calcula el iPhone (por defecto), la Mac,
@@ -337,7 +355,7 @@ estudio en directo para iPhone + Mac:
 
 ### Pendiente (por orden sugerido)
 
-1. Fuente **Imagen** en la segunda barra (en curso, ver abajo cuando exista).
+1. Imágenes por escena (en curso).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.

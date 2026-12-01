@@ -162,6 +162,11 @@ final class PhoneClient: ObservableObject {
         }
     }
 
+    /// Images are drawn over the output (a recording copying the iPhone stream cannot have them).
+    var imagesActive = false {
+        didSet { if imagesActive != oldValue { stopPassthroughRecording("cambió la composición") } }
+    }
+
     /// Size of the picture that goes out (preview, webcam, recording), when it is fixed.
     var canvasSize: CGSize? { canvas.size.size }
 
@@ -732,7 +737,7 @@ final class PhoneClient: ObservableObject {
     func startPcRecording(_ container: RecordContainer) {
         guard pipeline.recorder == nil, videoSource != .phone || stream != nil else { return }
         let mac = videoSource != .phone
-        let composed = pip.enabled || canvas.size != .auto
+        let composed = pip.enabled || canvas.size != .auto || imagesActive
         let s = stream
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd_HHmmss"

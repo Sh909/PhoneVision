@@ -148,6 +148,25 @@ struct PipSettings: Equatable, Codable {
     }
 }
 
+/// An image drawn over the output (logo, slide, banner): already loaded, upright, origin at 0.
+struct ImageLayer {
+    let id: UUID
+    let image: CIImage
+    /// Centre, as a fraction of the output (top-left origin).
+    var x: Double
+    var y: Double
+    /// Width as a fraction of the output width (the height follows the image).
+    var width: Double
+    var opacity: Double
+
+    /// Rectangle on a canvas, top-left origin.
+    func rect(canvas: CGSize) -> CGRect {
+        let w = canvas.width * CGFloat(max(width, 0.01))
+        let h = w * image.extent.height / max(image.extent.width, 1)
+        return CGRect(x: canvas.width * CGFloat(x) - w / 2, y: canvas.height * CGFloat(y) - h / 2, width: w, height: h).integral
+    }
+}
+
 /// Where the window was last drawn, for the preview's drag handles: the output size and the
 /// window's rectangle as fractions of it (top-left origin).
 struct PipLayout: Equatable {
@@ -165,6 +184,16 @@ final class PipCompositor: @unchecked Sendable {
     private var layout: PipLayout?
     private var layoutUs: Int64 = 0
 
+    private var imageLayouts: [UUID: CGRect] = [:]
+    private var imageLayoutsOutput = CGSize.zero
+    private var imageLayoutsUs: Int64 = 0
+
+    /// Where each image was drawn on the latest frame (fractions, top-left origin).
+    var lastImageLayouts: (output: CGSize, rects: [UUID: CGRect])? {
+        layoutLock.lock(); defer { layoutLock.unlock() }
+        return monotonicTimeUs() - imageLayoutsUs < 500_000 ? (imageLayoutsOutput, imageLayouts) : nil
+    }
+
     /// The window as drawn on the latest composed frame (nil when none was drawn lately).
     var lastLayout: PipLayout? {
         layoutLock.lock(); defer { layoutLock.unlock() }
@@ -174,7 +203,8 @@ final class PipCompositor: @unchecked Sendable {
     /// `canvas`: fixed output size (nil = the main picture's own size). `pip` is drawn when given.
     /// `pipMask`: person mask of the window's (upright) picture for the presenter cut-out.
     func compose(main: CVPixelBuffer, mainRotation: Int, pip: CVPixelBuffer?, pipRotation: Int, settings s: PipSettings,
-                 canvas fixed: CanvasSettings = CanvasSettings(), pipMask: CIImage? = nil) -> CVPixelBuffer? {
+                 canvas fixed: CanvasSettings = CanvasSettings(), pipMask: CIImage? = nil,
+                 images: [ImageLayer] = []) -> CVPixelBuffer? {
         var base = Self.upright(main, mainRotation)
         if let size = fixed.size.size {
             base = Self.place(base, on: size, fit: fixed.fit)
@@ -223,38 +253,63 @@ final class PipCompositor: @unchecked Sendable {
                         kCIInputBackgroundImageKey: out, kCIInputMaskImageKey: m,
                     ])
                 }
-                guard let buffer = makeBuffer(canvas.size) else { return nil }
-                context.render(out.cropped(to: canvas), to: buffer, bounds: canvas, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-                return buffer
+            } else {
+                let radius: CGFloat
+                switch s.shape {
+                case .rectangle: radius = 0
+                case .rounded: radius = min(rect.width, rect.height) * 0.08
+                case .circle: radius = min(rect.width, rect.height) / 2
+                }
+                let border = max(2, canvas.width / 640)
+                if s.shadow {
+                    let shade = Self.roundedRect(rect, radius: radius, color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.6))
+                        .transformed(by: shadowOffset)
+                        .clampedToExtent().applyingGaussianBlur(sigma: shadowBlur).cropped(to: canvas)
+                    out = shade.composited(over: out)
+                }
+                if s.border {
+                    // A thin frame so the window stands out on any background.
+                    let c = s.borderColor + [1, 1, 1]
+                    out = Self.roundedRect(rect.insetBy(dx: -border, dy: -border), radius: radius > 0 ? radius + border : 0,
+                                           color: CIColor(red: c[0], green: c[1], blue: c[2], alpha: 0.9))
+                        .composited(over: out)
+                }
+                let mask = Self.roundedRect(rect, radius: radius, color: .white)
+                out = p.applyingFilter("CIBlendWithMask", parameters: [
+                    kCIInputBackgroundImageKey: out, kCIInputMaskImageKey: mask,
+                ])
             }
-            let radius: CGFloat
-            switch s.shape {
-            case .rectangle: radius = 0
-            case .rounded: radius = min(rect.width, rect.height) * 0.08
-            case .circle: radius = min(rect.width, rect.height) / 2
-            }
-            let border = max(2, canvas.width / 640)
-            if s.shadow {
-                let shade = Self.roundedRect(rect, radius: radius, color: CIColor(red: 0, green: 0, blue: 0, alpha: 0.6))
-                    .transformed(by: shadowOffset)
-                    .clampedToExtent().applyingGaussianBlur(sigma: shadowBlur).cropped(to: canvas)
-                out = shade.composited(over: out)
-            }
-            if s.border {
-                // A thin frame so the window stands out on any background.
-                let c = s.borderColor + [1, 1, 1]
-                out = Self.roundedRect(rect.insetBy(dx: -border, dy: -border), radius: radius > 0 ? radius + border : 0,
-                                       color: CIColor(red: c[0], green: c[1], blue: c[2], alpha: 0.9))
-                    .composited(over: out)
-            }
-            let mask = Self.roundedRect(rect, radius: radius, color: .white)
-            out = p.applyingFilter("CIBlendWithMask", parameters: [
-                kCIInputBackgroundImageKey: out, kCIInputMaskImageKey: mask,
-            ])
         }
+        // Images (logos, slides, banners) above everything.
+        out = drawImages(images, on: out, canvas: canvas)
         guard let buffer = makeBuffer(canvas.size) else { return nil }
         context.render(out.cropped(to: canvas), to: buffer, bounds: canvas, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         return buffer
+    }
+
+    private func drawImages(_ images: [ImageLayer], on base: CIImage, canvas: CGRect) -> CIImage {
+        var out = base
+        var rects: [UUID: CGRect] = [:]
+        for l in images {
+            let top = l.rect(canvas: canvas.size)
+            rects[l.id] = CGRect(x: top.minX / canvas.width, y: top.minY / canvas.height,
+                                 width: top.width / canvas.width, height: top.height / canvas.height)
+            // Core Image's origin is the bottom-left corner.
+            let rect = CGRect(x: top.minX, y: canvas.height - top.maxY, width: top.width, height: top.height)
+            var img = l.image.transformed(by: CGAffineTransform(scaleX: rect.width / max(l.image.extent.width, 1),
+                                                                y: rect.height / max(l.image.extent.height, 1)))
+                .transformed(by: CGAffineTransform(translationX: rect.minX, y: rect.minY))
+            if l.opacity < 0.999 {
+                img = img.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(max(l.opacity, 0)))])
+            }
+            out = img.composited(over: out)
+        }
+        layoutLock.lock()
+        imageLayouts = rects
+        imageLayoutsOutput = canvas.size
+        imageLayoutsUs = monotonicTimeUs()
+        layoutLock.unlock()
+        return out
     }
 
     /// A rotated frame made upright (GPU), so everything downstream sees rotation 0.

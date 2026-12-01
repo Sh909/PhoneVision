@@ -132,6 +132,17 @@ final class MediaPipeline: @unchecked Sendable {
         }
     }
 
+    private var imageLayersValue: [ImageLayer] = []
+
+    /// Images over the output (visible ones only, back to front).
+    var imageLayers: [ImageLayer] {
+        get { lock.lock(); defer { lock.unlock() }; return imageLayersValue }
+        set { lock.lock(); imageLayersValue = newValue; lock.unlock() }
+    }
+
+    /// Where each image is on the output (for the preview's handles).
+    var imageLayouts: (output: CGSize, rects: [UUID: CGRect])? { compositor.lastImageLayouts }
+
     /// Where the picture-in-picture window is on the output (for the preview's handles).
     var pipLayout: PipLayout? { compositor.lastLayout }
 
@@ -378,6 +389,7 @@ final class MediaPipeline: @unchecked Sendable {
         let rotation0 = (local ? 0 : (stream?.sensorOrientation ?? 0)) + (source == .screen ? 0 : userRotationValue)
         let bg = background
         let overlay = overlayKind
+        let images = imageLayersValue
         // A window frame older than a second is not drawn (that source stopped).
         let second = pipFrame.flatMap { monotonicTimeUs() - $0.us < 1_000_000 ? $0 : nil }
         lock.unlock()
@@ -401,10 +413,10 @@ final class MediaPipeline: @unchecked Sendable {
         if pipConfig.enabled, pipConfig.cutout, overlay?.isCamera == true, let sec = second {
             pipMask = cutout.mask(sec.buffer, rotation: sec.rotation)
         }
-        if pipConfig.enabled || canvasConfig.size != .auto,
+        if pipConfig.enabled || canvasConfig.size != .auto || !images.isEmpty,
            let composed = compositor.compose(main: pb, mainRotation: rotation, pip: pipConfig.enabled ? second?.buffer : nil,
                                              pipRotation: second?.rotation ?? 0, settings: pipConfig, canvas: canvasConfig,
-                                             pipMask: pipMask) {
+                                             pipMask: pipMask, images: images) {
             pb = composed
             rotation = 0
         }

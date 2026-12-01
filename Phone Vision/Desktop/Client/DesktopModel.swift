@@ -19,6 +19,7 @@ final class DesktopModel: ObservableObject {
     let background = BackgroundEffects()
     let macCameras = MacCameras()
     let screenSource = ScreenSource()
+    let images = ImageSources()
     let scenes = Scenes()
     let audioSources = AudioSources()
 
@@ -48,6 +49,7 @@ final class DesktopModel: ObservableObject {
         client.pipeline.background = background.processor
         macCameras.client = client
         screenSource.client = client
+        images.attach(client: client)
         scenes.attach(client: client, macCameras: macCameras, screen: screenSource)
         audioSources.attach(client: client, screen: screenSource)
         client.$mainSource.sink { [weak self] k in self?.background.macSourceActive = k == .mac }.store(in: &bag)
@@ -67,6 +69,8 @@ final class DesktopModel: ObservableObject {
         }
         // Diagnostics: start the saved screen capture at launch.
         if env["PHONEVISION_SCREEN"] == "1" { Task { await screenSource.start(makeMain: true) } }
+        // Diagnostics: add images at launch (paths separated by ":").
+        if let paths = env["PHONEVISION_ADD_IMAGE"] { images.add(paths.split(separator: ":").map { URL(fileURLWithPath: String($0)) }) }
         poll()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.poll() }
