@@ -402,6 +402,17 @@ voz de macOS (`showSystemUserInterface(.microphoneModes)`).
 - Probado con el micrófono real: la sala del usuario está a ~−47 dB; con la puerta a −37 dB las
   pausas quedan en silencio total y la voz pasa entera.
 
+## Atajos de teclado globales (30/11)
+
+`Hotkeys` (Carbon `RegisterEventHotKey`: funcionan con PhoneVision en segundo plano y sin permiso
+de accesibilidad). Escenas 1–9 (⌃⌥⌘1…9), grabar (⌃⌥⌘R), emitir (⌃⌥⌘L), silenciar micrófono
+(⌃⌥⌘M, nuevo: `AudioSources.micMuted`, silencia grabación, emisión y micrófono virtual; botón
+rojo en la barra) y webcam virtual (⌃⌥⌘W). Pestaña **Atajos** para cambiarlos (se pausan
+mientras se graba una combinación; avisa si otra app la usa). `HotkeyHUD`: aviso flotante de 1 s.
+
+- Probado desde Finder: escena, grabar/detener, silenciar (grabación en silencio total) y cambiar
+  un atajo. Con dos PhoneVision abiertos solo el primero recibe los atajos.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -422,7 +433,7 @@ estudio en directo para iPhone + Mac:
 ### Pendiente (por orden sugerido)
 
 1. Probar con el usuario: emisión a YouTube/Twitch reales e instalar el micrófono virtual.
-   **Atajos de teclado globales** (en curso).
+   **Perfiles completos del estudio** (en curso).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.

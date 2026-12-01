@@ -32,6 +32,10 @@ final class AudioSources: ObservableObject {
         }
     }
 
+    /// The microphone is muted (recordings, live stream and virtual microphone); the screen
+    /// audio keeps going. Not saved: every session starts unmuted.
+    @Published var micMuted = false { didSet { if micMuted != oldValue { updateMixer() } } }
+
     /// The virtual microphone is on: there must be a mix even without screen audio (the
     /// iPhone's microphone is then decoded and mixed too).
     var virtualMicOn = false { didSet { if virtualMicOn != oldValue { updateMixer() } } }
@@ -89,11 +93,11 @@ final class AudioSources: ObservableObject {
         let screenOn = screen.map { $0.running && $0.settings.audio } == true
         // The iPhone's microphone goes through the mixer when something needs it there (screen
         // audio, the virtual microphone, the filters); otherwise its AAC is recorded as it is.
-        let phoneMix = source == .phone && (screenOn || virtualMicOn || filters.enabled) && client.audio.active
+        let phoneMix = source == .phone && (screenOn || virtualMicOn || filters.enabled || micMuted) && client.audio.active
         // With the iPhone chosen but silent, the screen audio alone is not recorded either
         // (the recording follows the iPhone's audio switch).
         let appOn = screenOn && (source != .phone || phoneMix)
-        mixer.configure(mic: (source == .mac && running) || phoneMix, app: appOn, micGain: 1, appGain: screenVolume)
+        mixer.configure(mic: (source == .mac && running) || phoneMix, app: appOn, micGain: micMuted ? 0 : 1, appGain: screenVolume)
         client.pipeline.phoneMixer = phoneMix ? mixer : nil
         client.pipeline.macAudioOn = (source == .mac && running) || appOn
         client.macMicRunning = (source == .mac && running) || appOn

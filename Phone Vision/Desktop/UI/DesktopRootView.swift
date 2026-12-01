@@ -38,11 +38,11 @@ struct DesktopCommands: Commands {
 enum InspectorTab: String, CaseIterable, Identifiable {
     case stream = "Video", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
     // Second bar: sources (images, text… will join the screen later).
-    case screen = "Pantalla", images = "Imagen", text = "Texto", live = "Directo"
+    case screen = "Pantalla", images = "Imagen", text = "Texto", live = "Directo", hotkeys = "Atajos"
     var id: String { rawValue }
 
     /// The two bars, top to bottom. Every bar has `columns` equal cells, so both line up.
-    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen, .images, .text, .live]]
+    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen, .images, .text, .live, .hotkeys]]
     static let columns = 5
 }
 
@@ -83,6 +83,7 @@ struct DesktopRootView: View {
                                 case .images: ImagePanel(images: model.images, client: client, scenes: model.scenes)
                                 case .text: TextPanel(images: model.images, client: client, scenes: model.scenes)
                                 case .live: LivePanel(live: model.live)
+                                case .hotkeys: HotkeysPanel(hotkeys: model.hotkeys, scenes: model.scenes)
                                 }
                             }
                             .padding(12)
@@ -117,6 +118,7 @@ struct DesktopRootView: View {
                     Label("Webcam virtual", systemImage: model.vcam.enabled && model.vcam.connected ? "web.camera.fill" : "web.camera")
                 }
                 .tint(model.vcam.enabled && model.vcam.connected ? .green : nil)
+                MuteToolbarButton(sources: model.audioSources)
                 LiveToolbarButton(live: model.live) { tab = .live; showInspector = true }
                 Button { showInspector.toggle() } label: { Label("Controles", systemImage: "sidebar.right") }
             }
@@ -124,6 +126,20 @@ struct DesktopRootView: View {
         .sheet(isPresented: Binding(get: { client.pinPrompt != nil }, set: { if !$0 { client.submitPin(nil) } })) {
             PinSheet(phone: client.pinPrompt ?? "") { client.submitPin($0) }
         }
+    }
+}
+
+/// Mutes the microphone (recordings, live stream, virtual microphone). Red while muted.
+struct MuteToolbarButton: View {
+    @ObservedObject var sources: AudioSources
+
+    var body: some View {
+        Button { sources.micMuted.toggle() } label: {
+            Label(sources.micMuted ? "Activar micrófono" : "Silenciar micrófono",
+                  systemImage: sources.micMuted ? "mic.slash.fill" : "mic")
+        }
+        .tint(sources.micMuted ? .red : nil)
+        .help(sources.micMuted ? "El micrófono está silenciado: haz clic para activarlo" : "Silenciar el micrófono")
     }
 }
 

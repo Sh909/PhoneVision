@@ -22,6 +22,7 @@ final class DesktopModel: ObservableObject {
     let images = ImageSources()
     let live = LiveController()
     let virtualMic = VirtualMicrophone()
+    let hotkeys = Hotkeys()
     let scenes = Scenes()
     let audioSources = AudioSources()
 
@@ -66,6 +67,7 @@ final class DesktopModel: ObservableObject {
         guard pollTimer == nil else { return }
         wifi.start()
         vcam.start()
+        hotkeys.attach(self)
         let env = ProcessInfo.processInfo.environment
         if let host = env["PHONEVISION_CONNECT"] { manualHost = host; connectManual() }
         if let hp = env["PHONEVISION_CONNECT_TCP"], let colon = hp.lastIndex(of: ":"), let port = UInt16(hp[hp.index(after: colon)...]) {
