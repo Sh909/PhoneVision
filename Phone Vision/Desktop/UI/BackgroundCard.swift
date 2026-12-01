@@ -277,6 +277,8 @@ struct PipCard: View {
 struct SceneBar: View {
     @ObservedObject var scenes: Scenes
     @ObservedObject var client: PhoneClient
+    /// In studio mode a click puts the scene in the preview (on air: red, preview: blue).
+    @ObservedObject var studio: StudioMode
     @State private var adding = false
     @State private var newName = ""
 
@@ -310,14 +312,18 @@ struct SceneBar: View {
     @ViewBuilder
     private func sceneButton(_ s: SceneLayout, index i: Int) -> some View {
         let live = scenes.isLive(s)
-        let button = Button { scenes.activate(s) } label: {
+        let preview = studio.enabled && studio.previewID == s.id
+        let filled = live || preview
+        let fill: Color = studio.enabled ? (live ? .red : Color.accentColor) : Color.accentColor
+        let button = Button { studio.enabled ? studio.setPreview(s) : scenes.activate(s) } label: {
             HStack(spacing: 6) {
                 Text(s.name).lineLimit(1)
-                if i < 9 { Text("⌘\(i + 1)").font(.caption2.monospacedDigit()).foregroundStyle(live ? .white.opacity(0.8) : .secondary) }
+                if i < 9 { Text("⌘\(i + 1)").font(.caption2.monospacedDigit()).foregroundStyle(filled ? .white.opacity(0.8) : .secondary) }
             }
             .padding(.horizontal, 10).frame(height: 26)
-            .foregroundStyle(live ? Color.white : Color.primary)
-            .background(live ? Color.accentColor : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .foregroundStyle(filled ? Color.white : Color.primary)
+            .background(filled ? fill : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.accentColor, lineWidth: live && preview ? 2 : 0))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

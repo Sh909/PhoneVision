@@ -284,13 +284,17 @@ final class ImageSources: ObservableObject {
     /// stops: it cannot contain them).
     private func push() {
         guard let client else { return }
-        let scene = scenes?.currentSceneID()
-        let layers: [ImageLayer] = items.filter { $0.visible && $0.appears(in: scene) }.compactMap { o in
+        let layers = self.layers(forScene: scenes?.currentSceneID())
+        client.pipeline.imageLayers = layers
+        client.imagesActive = !layers.isEmpty
+    }
+
+    /// The visible images of a scene, back to front (studio mode's preview uses another scene's).
+    func layers(forScene scene: UUID?) -> [ImageLayer] {
+        items.filter { $0.visible && $0.appears(in: scene) }.compactMap { o in
             guard let l = loaded(o.id) else { return nil }
             return ImageLayer(id: o.id, image: l.image, x: o.x, y: o.y, width: o.width, opacity: o.opacity)
         }
-        client.pipeline.imageLayers = layers
-        client.imagesActive = !layers.isEmpty
     }
 
     private func loaded(_ id: UUID) -> (image: CIImage, size: CGSize)? {

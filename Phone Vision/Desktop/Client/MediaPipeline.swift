@@ -133,6 +133,15 @@ final class MediaPipeline: @unchecked Sendable {
     }
 
     private var imageLayersValue: [ImageLayer] = []
+    /// The latest frame of every source (studio mode's preview composes any scene from them).
+    private var latestBySource: [SourceKind: (buffer: CVPixelBuffer, rotation: Int, us: Int64)] = [:]
+
+    /// The latest frame of a source and its rotation to upright, if it arrived in the last second.
+    func latestFrame(of k: SourceKind) -> (buffer: CVPixelBuffer, rotation: Int)? {
+        lock.lock(); defer { lock.unlock() }
+        guard let f = latestBySource[k], monotonicTimeUs() - f.us < 1_000_000 else { return nil }
+        return (f.buffer, f.rotation)
+    }
 
     /// Images over the output (visible ones only, back to front).
     var imageLayers: [ImageLayer] {
@@ -393,6 +402,7 @@ final class MediaPipeline: @unchecked Sendable {
     private func display(_ decoded: CVPixelBuffer, captureUs: Int64, source: SourceKind) {
         let local = source != .phone   // this Mac's clock
         lock.lock()
+        latestBySource[source] = (decoded, (local ? 0 : (stream?.sensorOrientation ?? 0)) + (source == .screen ? 0 : userRotationValue), monotonicTimeUs())
         // Only the main source reaches the screen, the virtual webcam and the recording; the
         // window's source is kept for the picture-in-picture window, the rest is ignored.
         let pipConfig = pipSettings

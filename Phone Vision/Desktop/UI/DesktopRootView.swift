@@ -61,9 +61,13 @@ struct DesktopRootView: View {
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
         } detail: {
             VStack(spacing: 0) {
-                PreviewArea(client: client, assists: model.assists, background: model.background)
+                if model.studio.enabled {
+                    StudioArea(studio: model.studio, scenes: model.scenes, client: client, assists: model.assists, background: model.background)
+                } else {
+                    PreviewArea(client: client, assists: model.assists, background: model.background)
+                }
                 Divider()
-                SceneBar(scenes: model.scenes, client: client)
+                SceneBar(scenes: model.scenes, client: client, studio: model.studio)
             }
                 .inspector(isPresented: $showInspector) {
                     VStack(spacing: 0) {
@@ -119,6 +123,10 @@ struct DesktopRootView: View {
                     Label("Webcam virtual", systemImage: model.vcam.enabled && model.vcam.connected ? "web.camera.fill" : "web.camera")
                 }
                 .tint(model.vcam.enabled && model.vcam.connected ? .green : nil)
+                Toggle(isOn: Binding(get: { model.studio.enabled }, set: { model.studio.enabled = $0 })) {
+                    Label("Modo estudio", systemImage: "rectangle.split.2x1")
+                }
+                .help("Modo estudio: prepara la siguiente escena en una vista previa y pásala al aire con una transición")
                 ProfilesMenu(profiles: model.profiles)
                 MuteToolbarButton(sources: model.audioSources)
                 LiveToolbarButton(live: model.live) { tab = .live; showInspector = true }

@@ -428,6 +428,21 @@ copia de las claves del estudio (`Profiles.keys` y los prefijos `pv.bg.`/`pv.ass
 - Probado: perfil vacío, título solo en «Prueba», ida y vuelta. Ajustes del usuario restaurados
   idénticos a la copia (ojo: `defaults import` mezcla, no reemplaza).
 
+## Modo estudio (30/11)
+
+Botón «Modo estudio» en la barra (`pv.studioMode`). `StudioArea`: «Vista previa» (solo el
+operador) y «Programa · AL AIRE», con el botón «Transición» (⌘↩; global ⌃⌥⌘T, acción
+`HotkeyAction.transition`). En modo estudio la barra de escenas y ⌘1…9 llevan a la vista previa
+(al aire en rojo, vista previa en azul); los atajos globales de escena siguen yendo al aire.
+
+- `MediaPipeline.latestFrame(of:)` guarda el último fotograma de cada fuente;
+  `StudioPreviewRenderer` compone la escena de la vista previa (~20 fps, compositor propio,
+  imágenes de esa escena vía `ImageSources.layers(forScene:)`) en su propia capa. `StudioMode`
+  abre la cámara de la Mac o la pantalla si la vista previa las necesita, sin tocar el programa.
+- Limitaciones: la vista previa no lleva el efecto de fondo; el recuadro y las imágenes se
+  ajustan en el lado Programa.
+- Probado: vista previa sin tocar el aire, transición con botón y con ⌃⌥⌘T desde Finder.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -452,8 +467,8 @@ estudio en directo para iPhone + Mac:
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: modo estudio (vista previa y programa), repetición instantánea,
-   llave de croma, mezclador de audio con volumen por fuente, más transiciones.
+4. Ideas tipo OBS siguientes: repetición instantánea (en curso), llave de croma, mezclador de
+   audio con volumen por fuente, más transiciones.
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar
