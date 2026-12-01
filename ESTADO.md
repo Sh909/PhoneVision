@@ -470,6 +470,18 @@ el brillo. Ajustes en `pv.bg.chroma` (van en los perfiles). Cuentagotas con `NSC
 - Probado con la cámara de la Mac contra la pared blanca del usuario (no tiene croma): se van
   pared y techo, se quedan silla, cortinas y muebles; ~7 ms por fotograma.
 
+## Mezclador de audio (1/12)
+
+Tarjeta **Mezclador** arriba en la pestaña Audio (`MixerCard`, `PeakMeter`): tira del micrófono
+(volumen 0–150 % `pv.audio.micVolume`, va en los perfiles; silencio `micMuted`), tira del audio
+de la pantalla (`screenVolume`, silencio `screenMuted`, no se guarda) y la salida con aviso de
+saturación. `AudioMixer.meters` da RMS y pico tras el volumen de cada tira y de la salida.
+
+- **Cambio:** el micrófono del iPhone pasa siempre por el mezclador (antes solo si hacía falta);
+  su AAC se decodifica y se vuelve a codificar a 128 kbps.
+- `Tests/Mixer/run.sh`: 7 comprobaciones con el mezclador real y dos tonos.
+- Probado en la app con el audio de la pantalla y el micrófono de la Mac.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -490,12 +502,11 @@ estudio en directo para iPhone + Mac:
 ### Pendiente (por orden sugerido)
 
 1. Probar con el usuario: emisión a YouTube/Twitch reales (y RTMPS) e instalar el micrófono
-   virtual. La versión del 1/12 ya está en /Applications (Release).
+   virtual. La versión con el mezclador ya está en /Applications (Release, 1/12).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: mezclador de audio con volumen por fuente, más transiciones
-   (deslizar, barrido, stinger).
+4. Ideas tipo OBS siguientes: más transiciones (deslizar, barrido, stinger).
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar

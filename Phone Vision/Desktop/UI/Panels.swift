@@ -534,6 +534,7 @@ struct AudioPanel: View {
     var body: some View {
         let a = client.audio
         VStack(alignment: .leading, spacing: 0) {
+            MixerCard(sources: DesktopModel.shared.audioSources)
             AudioSourceCard(sources: DesktopModel.shared.audioSources)
             AudioFiltersCard(sources: DesktopModel.shared.audioSources)
             Card(title: "Micrófono del iPhone") {

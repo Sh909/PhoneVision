@@ -53,6 +53,32 @@ final class AudioMixer: @unchecked Sendable {
     /// Microphone level after the filters (dBFS) and the compressor/limiter reduction (dB).
     var micMeter: (level: Float, reduction: Float) { lock.lock(); defer { lock.unlock() }; return (micLevel, micReduction) }
 
+    /// One meter: RMS and peak level in dBFS (-160 = silence or no signal lately).
+    struct Reading: Equatable { var rms: Float = -160; var peak: Float = -160 }
+    private var readings: [String: (Reading, Int64)] = [:]
+    private var lastClipUs: Int64 = 0
+
+    /// The mixer's meters after each strip's volume: microphone, screen audio and the output
+    /// (what is recorded / streamed), and whether the output hit full scale in the last 2 s.
+    var meters: (mic: Reading, app: Reading, output: Reading, clipped: Bool) {
+        let now = monotonicTimeUs()
+        lock.lock(); defer { lock.unlock() }
+        func get(_ k: String) -> Reading {
+            guard let (r, at) = readings[k], now - at < 500_000 else { return Reading() }
+            return r
+        }
+        return (get("mic"), get("app"), get("out"), now - lastClipUs < 2_000_000)
+    }
+
+    private static func reading(_ s: [Float], gain: Float) -> Reading {
+        guard !s.isEmpty, gain > 0 else { return Reading() }
+        var sum: Float = 0, peak: Float = 0
+        for v in s { sum += v * v; peak = max(peak, abs(v)) }
+        let g = 20 * log10(gain)
+        let rms = (sum / Float(s.count)).squareRoot()
+        return Reading(rms: rms > 0 ? 20 * log10(rms) + g : -160, peak: peak > 0 ? 20 * log10(peak) + g : -160)
+    }
+
     func configure(mic: Bool, app: Bool, micGain: Float, appGain: Float) {
         lock.lock()
         if mic != micOn || app != appOn {
@@ -96,6 +122,7 @@ final class AudioMixer: @unchecked Sendable {
         let enabled = input == .mic ? micOn : appOn
         guard enabled else { lock.unlock(); return }
         if input == .app { appLevel = Self.levelDb(samples) }
+        readings[input == .mic ? "mic" : "app"] = (Self.reading(samples, gain: input == .mic ? micGainValue : appGainValue), monotonicTimeUs())
         let master: Input = micOn ? .mic : .app
         guard input == master else {
             // Buffered until the master asks for it.
@@ -114,7 +141,14 @@ final class AudioMixer: @unchecked Sendable {
             fifo.removeFirst(n)
             if input == .mic { appFifo = fifo } else { micFifo = fifo }
         }
-        for i in out.indices { out[i] = min(max(out[i], -1), 1) }
+        var clipped = false
+        for i in out.indices {
+            if abs(out[i]) >= 0.999 { clipped = true }
+            out[i] = min(max(out[i], -1), 1)
+        }
+        let now = monotonicTimeUs()
+        readings["out"] = (Self.reading(out, gain: 1), now)
+        if clipped { lastClipUs = now }
         if encoder == nil {
             encoder = AudioEncoder { [weak self] p in self?.onPacket?(p) }
         }

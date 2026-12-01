@@ -28,7 +28,7 @@ final class Profiles: ObservableObject {
 
     /// The settings a profile holds (UserDefaults keys and key prefixes).
     static let keys = ["pv.scenes", "pv.scenes.transition", "pv.pip", "pv.canvas", "pv.screen", "pv.screen.presets",
-                       "pv.images", "pv.audio.source", "pv.audio.mic", "pv.audio.screenVolume", "pv.audio.filters",
+                       "pv.images", "pv.audio.source", "pv.audio.mic", "pv.audio.screenVolume", "pv.audio.micVolume", "pv.audio.filters",
                        "pv.live", "pv.stream", "pv.presets"]
     static let prefixes = ["pv.bg.", "pv.assist."]
 
