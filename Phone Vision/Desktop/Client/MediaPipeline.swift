@@ -191,8 +191,10 @@ final class MediaPipeline: @unchecked Sendable {
         lock.lock()
         guard macAudioOnValue else { lock.unlock(); return }
         let liveSink = liveRef
+        let replaySink = replayRef
         lock.unlock()
         liveSink?.pushAudio(p.data, config: Self.mixConfig, captureUs: p.captureTimeUs)
+        replaySink?.pushAudio(p.data, config: Self.mixConfig, captureUs: p.captureTimeUs)
         lock.lock()
         guard let rec = recorderRef else { lock.unlock(); return }
         // A copied iPhone stream keeps the iPhone's clock: move the Mac audio onto it.
@@ -209,6 +211,14 @@ final class MediaPipeline: @unchecked Sendable {
 
     private static let mixConfig = AudioSpecificConfig.make(sampleRate: AudioEncoder.sampleRate, channels: AudioEncoder.channels)
     private var liveRef: LiveStreamer?
+
+    private var replayRef: ReplayBuffer?
+
+    /// The instant replay keeps the output frames and the recording's audio.
+    var replay: ReplayBuffer? {
+        get { lock.lock(); defer { lock.unlock() }; return replayRef }
+        set { lock.lock(); replayRef = newValue; lock.unlock() }
+    }
 
     /// The live stream (RTMP) gets the output frames and the recording's audio.
     var live: LiveStreamer? {
@@ -360,9 +370,13 @@ final class MediaPipeline: @unchecked Sendable {
         guard fromPhone else { return }
         lock.lock()
         let liveSink = liveRef
+        let replaySink = replayRef
         let phoneConfig = phoneAudioFormatValue.map { AudioSpecificConfig.make(sampleRate: $0.rate, channels: $0.channels) }
         lock.unlock()
-        if let liveSink, let phoneConfig, let localTime { liveSink.pushAudio(p.data, config: phoneConfig, captureUs: localTime) }
+        if let phoneConfig, let localTime {
+            liveSink?.pushAudio(p.data, config: phoneConfig, captureUs: localTime)
+            replaySink?.pushAudio(p.data, config: phoneConfig, captureUs: localTime)
+        }
         if let rec = recorder {
             if rec.reencode {
                 // Same clock as the re-encoded video (this Mac's); dropped until the clock is synced.
@@ -485,9 +499,11 @@ final class MediaPipeline: @unchecked Sendable {
         let rx = receiver
         let rec = recorderRef
         let liveSink = liveRef
+        let replaySink = replayRef
         lock.unlock()
         rec?.writeFrame(pb, captureUs: recordUs)   // only records here in re-encode mode
         liveSink?.pushVideo(pb, captureUs: recordUs)
+        replaySink?.pushVideo(pb, captureUs: recordUs)
         vcam?.push(pb, rotation: rotation)
         analyzer?.submit(pb)
         guard let rx, let sb = DisplayBuffers.sampleBuffer(pb) else { return }

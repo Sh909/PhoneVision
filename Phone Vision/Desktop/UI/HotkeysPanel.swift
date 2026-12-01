@@ -17,7 +17,7 @@ struct HotkeysPanel: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Card(title: "Controles (cada atajo enciende o apaga)") {
-                ForEach([HotkeyAction.record, .live, .mute, .webcam, .transition]) { row($0) }
+                ForEach([HotkeyAction.record, .live, .mute, .webcam, .transition, .replay]) { row($0) }
             }
             Card(title: "Escenas") {
                 ForEach(HotkeyAction.allCases.filter { ($0.sceneIndex ?? 99) < scenes.scenes.count }) { row($0) }

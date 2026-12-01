@@ -21,8 +21,7 @@ final class LiveStreamer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "pv-live-encode", qos: .userInitiated)
     private let lock = NSLock()
     private var encoder: VideoEncoder?
-    private let context = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!])
-    private var pool: CVPixelBufferPool?
+    private let fitter: OutputFitter
     private var lastFrameUs: Int64 = 0
     private var busy = false
     private var baseUs: Int64?
@@ -41,16 +40,11 @@ final class LiveStreamer: @unchecked Sendable {
         self.height = height
         self.fps = fps
         self.bitrate = bitrate
+        fitter = OutputFitter(width: width, height: height)
         // Keyframe every 2 s (what YouTube and Twitch ask for).
         encoder = try VideoEncoder(codec: .h264, width: width, height: height, fps: fps, bitrate: bitrate,
                                    keyframeIntervalSec: 2) { [weak self] p in self?.encoded(p) }
         encoder?.setBitrate(bitrate)
-        let attrs: [CFString: Any] = [
-            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey: width, kCVPixelBufferHeightKey: height,
-            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
-        ]
-        CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attrs as CFDictionary, &pool)
     }
 
     func stop() {
@@ -83,7 +77,7 @@ final class LiveStreamer: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             defer { self.lock.lock(); self.busy = false; self.lock.unlock() }
-            guard let fitted = self.fit(pb) else { return }
+            guard let fitted = self.fitter.fit(pb) else { return }
             self.lock.lock(); let e = self.encoder; self.lock.unlock()
             e?.encode(fitted, captureTime: CMTime(value: captureUs, timescale: 1_000_000))
         }
@@ -111,24 +105,6 @@ final class LiveStreamer: @unchecked Sendable {
     }
 
     // MARK: Encoding
-
-    /// The frame letterboxed into the stream size (black bars when the shapes differ).
-    private func fit(_ pb: CVPixelBuffer) -> CVPixelBuffer? {
-        guard let pool else { return nil }
-        var out: CVPixelBuffer?
-        CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &out)
-        guard let out else { return nil }
-        let img = CIImage(cvPixelBuffer: pb)
-        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
-        let s = min(CGFloat(width) / img.extent.width, CGFloat(height) / img.extent.height)
-        let w = img.extent.width * s, h = img.extent.height * s
-        let placed = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
-            .transformed(by: CGAffineTransform(translationX: (CGFloat(width) - w) / 2 - img.extent.minX * s,
-                                               y: (CGFloat(height) - h) / 2 - img.extent.minY * s))
-        let composed = placed.composited(over: CIImage(color: .black).cropped(to: canvas))
-        context.render(composed, to: out, bounds: canvas, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-        return out
-    }
 
     private func encoded(_ p: VideoPacket) {
         let keyframe = p.flags & VideoPacket.flagKeyframe != 0

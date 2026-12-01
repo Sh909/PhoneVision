@@ -437,6 +437,7 @@ struct CapturePanel: View {
         let cap = client.capture
         VStack(alignment: .leading, spacing: 0) {
             VirtualCameraCard(vcam: DesktopModel.shared.vcam)
+            ReplayCard(replay: DesktopModel.shared.replay)
             Card(title: "Foto (resolución completa)") {
                 Picker("Guardar en", selection: $destination) {
                     Text("Mac").tag(CaptureDestination.desktop)
@@ -666,6 +667,48 @@ struct AudioFiltersCard: View {
 
     private func bind(_ key: WritableKeyPath<AudioFilterSettings, Bool>) -> Binding<Bool> {
         Binding(get: { sources.filters[keyPath: key] }, set: { sources.filters[keyPath: key] = $0 })
+    }
+}
+#endif
+
+#if os(macOS)
+/// "Repetición instantánea": keep the last seconds of the program and save them on demand.
+struct ReplayCard: View {
+    @ObservedObject var replay: ReplayController
+
+    var body: some View {
+        Card(title: "Repetición instantánea") {
+            Toggle("Guardar siempre los últimos segundos", isOn: $replay.enabled)
+            if replay.enabled {
+                HStack(spacing: 10) {
+                    Text("Duración")
+                    EqualSegments(options: ReplayController.choices, selection: $replay.seconds) { $0 < 60 ? "\($0) s" : "\($0 / 60) min" }
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(String(format: "En memoria: %.0f s de %d", min(replay.heldSeconds, Double(replay.seconds)), replay.seconds))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Button {
+                    Task { await replay.save() }
+                } label: {
+                    Label(replay.saving ? "Guardando…" : "Guardar repetición", systemImage: "gobackward").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(replay.saving)
+                Text("También con ⌃⌥⌘S desde cualquier app (pestaña Atajos). Guarda lo que sale al aire, con el audio de las grabaciones, sin detener nada.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let u = replay.lastSaved {
+                    HStack {
+                        Text(u.lastPathComponent).font(.caption).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button("Mostrar en Finder") { replay.reveal() }.buttonStyle(.borderless).font(.caption)
+                    }
+                }
+            }
+            if let e = replay.error {
+                Text(e).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 #endif

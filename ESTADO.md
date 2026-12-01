@@ -443,6 +443,19 @@ operador) y «Programa · AL AIRE», con el botón «Transición» (⌘↩; glob
   ajustan en el lado Programa.
 - Probado: vista previa sin tocar el aire, transición con botón y con ⌃⌥⌘T desde Finder.
 
+## Repetición instantánea (30/11)
+
+Tarjeta en Capturar y atajo ⌃⌥⌘S (`HotkeyAction.replay`). `ReplayBuffer` codifica la salida del
+programa (1080p30, 8 Mbps, clave cada 1 s) y guarda en memoria los últimos 30/60/120 s de
+paquetes H.264 + AAC (recorta GOP completos); `save` escribe un MP4 copiando (cada pista se
+alimenta con `requestMediaDataWhenReady`, así el escritor intercala solo). `ReplayController`
+(`pv.replay.enabled`, `pv.replay.seconds`) guarda en la carpeta de vídeos `PV_REPETICION_…`.
+`OutputFitter` (ajustar al tamaño de salida) lo comparten la emisión y la repetición.
+
+- Probado: clip de 30,4 s guardado con ⌃⌥⌘S desde Finder, 30 fps estables, voz en su sitio.
+- Sin explicar: en una prueba `pv.hotkeys` apareció escrito con los atajos predeterminados sin
+  editarlos; no se pudo reproducir (abrir, ⌃⌥⌘S, cerrar). Inofensivo; vigilar.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -467,8 +480,8 @@ estudio en directo para iPhone + Mac:
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: repetición instantánea (en curso), llave de croma, mezclador de
-   audio con volumen por fuente, más transiciones.
+4. Ideas tipo OBS siguientes: llave de croma (en curso), mezclador de audio con volumen por
+   fuente, más transiciones.
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar

@@ -25,6 +25,7 @@ final class DesktopModel: ObservableObject {
     let hotkeys = Hotkeys()
     let profiles = Profiles()
     let studio = StudioMode()
+    let replay = ReplayController()
     let scenes = Scenes()
     let audioSources = AudioSources()
 
@@ -61,6 +62,7 @@ final class DesktopModel: ObservableObject {
         virtualMic.attach(audioSources)
         profiles.attach(self)
         studio.attach(self)
+        replay.attach(client)
         studio.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         // Profile changes are rare: the window title shows the current one.
         profiles.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)

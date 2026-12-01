@@ -7,7 +7,7 @@ import Combine
 /// What a global shortcut does.
 enum HotkeyAction: String, Codable, CaseIterable, Identifiable, Hashable {
     case scene1, scene2, scene3, scene4, scene5, scene6, scene7, scene8, scene9
-    case record, live, mute, webcam, transition
+    case record, live, mute, webcam, transition, replay
     var id: String { rawValue }
 
     var sceneIndex: Int? {
@@ -34,6 +34,7 @@ enum HotkeyAction: String, Codable, CaseIterable, Identifiable, Hashable {
         case .mute: return KeyCombo(keyCode: UInt32(kVK_ANSI_M), modifiers: mods)
         case .webcam: return KeyCombo(keyCode: UInt32(kVK_ANSI_W), modifiers: mods)
         case .transition: return KeyCombo(keyCode: UInt32(kVK_ANSI_T), modifiers: mods)
+        case .replay: return KeyCombo(keyCode: UInt32(kVK_ANSI_S), modifiers: mods)
         default:
             let keys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
             return KeyCombo(keyCode: UInt32(keys[sceneIndex ?? 0]), modifiers: mods)
@@ -213,6 +214,7 @@ final class Hotkeys: ObservableObject {
         case .mute: return "Silenciar micrófono"
         case .webcam: return "Webcam virtual"
         case .transition: return "Transición (modo estudio)"
+        case .replay: return "Guardar repetición"
         default: return a.rawValue
         }
     }
@@ -258,6 +260,14 @@ final class Hotkeys: ObservableObject {
                 m.vcam.enabled.toggle()
                 notice = m.vcam.enabled ? "Webcam virtual encendida" : "Webcam virtual apagada"
                 symbol = m.vcam.enabled ? "web.camera.fill" : "web.camera"
+            case .replay:
+                guard m.replay.enabled else { hud.show("Activa la repetición instantánea (pestaña Capturar)", symbol: "gobackward"); return }
+                hud.show("Guardando repetición…", symbol: "gobackward")
+                Task { @MainActor in
+                    let text = await m.replay.save()
+                    self.hud.show(text, symbol: m.replay.error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                }
+                return
             case .transition:
                 guard m.studio.enabled else { hud.show("Activa el modo estudio", symbol: "rectangle.split.2x1"); return }
                 guard let s = m.studio.previewScene else { return }
