@@ -482,6 +482,14 @@ saturación. `AudioMixer.meters` da RMS y pico tras el volumen de cada tira y de
 - `Tests/Mixer/run.sh`: 7 comprobaciones con el mezclador real y dos tonos.
 - Probado en la app con el audio de la pantalla y el micrófono de la Mac.
 
+## Icono de la app (1/12)
+
+`Phone Vision/AppIcon.icon` (Icon Composer, Liquid Glass), `ASSETCATALOG_COMPILER_APPICON_NAME =
+AppIcon`. Diseño elegido: **«Ojo-lente», variante clara** (opción 1 de los bocetos): fondo blanco a
+gris perla, lente oscura con anillo gris azulado, iris azul y pupila roja de «grabando», dos brillos.
+Capas SVG en `Assets/` (`lente`, `iris`, `pupila`, `brillo`); se edita con Icon Composer o a mano.
+Se probaron también el «Visor» (esquinas + punto rojo), la «V» de luz y el monograma «PV».
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -502,7 +510,7 @@ estudio en directo para iPhone + Mac:
 ### Pendiente (por orden sugerido)
 
 1. Probar con el usuario: emisión a YouTube/Twitch reales (y RTMPS) e instalar el micrófono
-   virtual. La versión con el mezclador ya está en /Applications (Release, 1/12).
+   virtual. La versión con el mezclador y el icono nuevo ya está en /Applications (Release, 1/12).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
