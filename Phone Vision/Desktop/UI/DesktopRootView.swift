@@ -38,11 +38,11 @@ struct DesktopCommands: Commands {
 enum InspectorTab: String, CaseIterable, Identifiable {
     case stream = "Video", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
     // Second bar: sources (images, text… will join the screen later).
-    case screen = "Pantalla", images = "Imagen"
+    case screen = "Pantalla", images = "Imagen", text = "Texto"
     var id: String { rawValue }
 
     /// The two bars, top to bottom. Every bar has `columns` equal cells, so both line up.
-    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen, .images]]
+    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen, .images, .text]]
     static let columns = 5
 }
 
@@ -81,6 +81,7 @@ struct DesktopRootView: View {
                                 case .audio: AudioPanel(client: client)
                                 case .screen: ScreenPanel(source: model.screenSource, client: client, audio: model.audioSources)
                                 case .images: ImagePanel(images: model.images, client: client, scenes: model.scenes)
+                                case .text: TextPanel(images: model.images, client: client, scenes: model.scenes)
                                 }
                             }
                             .padding(12)

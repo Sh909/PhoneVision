@@ -25,6 +25,10 @@ struct ImageOverlay: Codable, Identifiable, Equatable {
     var locked = false
     /// Scenes where it appears (nil = all of them).
     var scenes: [UUID]?
+    /// A text instead of a picture file (drawn by `TextRenderer`).
+    var text: TextStyle?
+
+    var isText: Bool { text != nil }
 
     init(name: String, file: String) {
         self.name = name
@@ -44,6 +48,7 @@ struct ImageOverlay: Codable, Identifiable, Equatable {
         visible = try c.decodeIfPresent(Bool.self, forKey: .visible) ?? true
         locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
         scenes = try c.decodeIfPresent([UUID].self, forKey: .scenes)
+        text = try c.decodeIfPresent(TextStyle.self, forKey: .text)
     }
 
     /// Shown in that scene (nil scene = none known: shown).
@@ -160,12 +165,26 @@ final class ImageSources: ObservableObject {
         selectedID = added.last?.id
     }
 
+    /// A new text from a template, placed where that kind of text usually goes.
+    func addText(_ t: TextTemplate, output: CGSize) {
+        var o = ImageOverlay(name: t.rawValue, file: "")
+        o.text = TextRenderer.style(t)
+        switch t {
+        case .title: o.width = 0.6
+        case .lowerThird: o.width = 0.35
+        case .banner: o.width = 0.5
+        }
+        items.append(o)
+        selectedID = o.id
+        place(o.id, t == .title ? .top : t == .lowerThird ? .bottomLeft : .center, output: output)
+    }
+
     func remove(_ id: UUID) {
         guard let o = items.first(where: { $0.id == id }) else { return }
         items.removeAll { $0.id == id }
         cache[id] = nil
         thumbnails[id] = nil
-        try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(o.file))
+        if !o.isText { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(o.file)) }
         if selectedID == id { selectedID = items.last?.id }
     }
 
@@ -173,7 +192,10 @@ final class ImageSources: ObservableObject {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         var o = items[i]
         change(&o)
-        if o != items[i] { items[i] = o }
+        guard o != items[i] else { return }
+        // An edited text is drawn again.
+        if o.text != items[i].text { cache[id] = nil; thumbnails[id] = nil }
+        items[i] = o
     }
 
     /// Later in the list = drawn on top.
@@ -195,6 +217,12 @@ final class ImageSources: ObservableObject {
     /// Small preview for the list (read from disk once).
     func thumbnail(_ o: ImageOverlay) -> NSImage? {
         if let t = thumbnails[o.id] { return t }
+        if let style = o.text {
+            guard let cg = TextRenderer.render(style) else { return nil }
+            let t = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+            thumbnails[o.id] = t
+            return t
+        }
         let url = Self.folder.appendingPathComponent(o.file)
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
@@ -254,8 +282,14 @@ final class ImageSources: ObservableObject {
 
     private func loaded(_ id: UUID) -> (image: CIImage, size: CGSize)? {
         if let c = cache[id] { return c }
-        guard let o = items.first(where: { $0.id == id }),
-              let l = Self.load(Self.folder.appendingPathComponent(o.file)) else { return nil }
+        guard let o = items.first(where: { $0.id == id }) else { return nil }
+        let loaded: (image: CIImage, size: CGSize)?
+        if let style = o.text {
+            loaded = TextRenderer.render(style).flatMap(Self.surface)
+        } else {
+            loaded = Self.load(Self.folder.appendingPathComponent(o.file))
+        }
+        guard let l = loaded else { return nil }
         cache[id] = l
         return l
     }
@@ -269,6 +303,11 @@ final class ImageSources: ObservableObject {
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxSide,
               ] as CFDictionary) else { return nil }
+        return surface(cg)
+    }
+
+    /// A picture in an IOSurface-backed buffer (drawn every frame at no decoding cost).
+    static func surface(_ cg: CGImage) -> (image: CIImage, size: CGSize)? {
         let w = cg.width, h = cg.height
         var pb: CVPixelBuffer?
         let attrs: [CFString: Any] = [

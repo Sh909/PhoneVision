@@ -340,13 +340,26 @@ cualquier escena (vista previa, grabación y webcam virtual).
   aplicada y `currentSceneID()` la que manda (la activa si sigue en pantalla, si no la que coincida).
   Probado: logo solo en «Pantalla», desaparece en «Pantalla + Mac» y vuelve.
 
+## Textos encima de la imagen (30/11)
+
+Pestaña **Texto** (segunda barra: Pantalla · Imagen · Texto). Un texto es un `ImageOverlay` con
+`text: TextStyle` que `TextRenderer` dibuja en una imagen transparente (140 pt, nítida al
+ampliarla); al editarlo se vuelve a dibujar. Comparte con las imágenes todo lo demás
+(`OverlayControls`, `OverlayRow`: tamaño, opacidad, posición, bloquear, escenas, orden).
+
+- Plantillas: **Título** (centrado arriba), **Rótulo inferior** (nombre + cargo en caja azul,
+  abajo a la izquierda), **Cartel** (centro, caja oscura).
+- Estilo: texto y subtítulo, cualquier letra instalada, negrita, cursiva, color, alineación,
+  caja detrás (color y opacidad) y sombra.
+- Probado: rótulo con tildes y ñ, y título sobre la captura de pantalla.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
 estudio en directo para iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,
-  Continuidad, Vista de escritorio) y captura de pantalla, ventana o aplicación; imágenes encima.
+  Continuidad, Vista de escritorio) y captura de pantalla, ventana o aplicación; imágenes y textos encima.
 - **Composición:** imagen en imagen, **escenas** (⌘1…⌘9, corte o fundido), **lienzo fijo**
   (1920×1080, 1080×1920, 1280×720; encajar, rellenar o fondo desenfocado).
 - **Fondo:** desenfocar, color o imagen. La máscara la calcula el iPhone (por defecto), la Mac,
@@ -358,11 +371,11 @@ estudio en directo para iPhone + Mac:
 
 ### Pendiente (por orden sugerido)
 
-1. Fuente **Texto** (en curso).
+1. **Emitir en directo** (RTMP a YouTube/Twitch; en curso).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: texto, emitir en directo (RTMP a YouTube/Twitch), micrófono virtual para videollamadas.
+4. Ideas tipo OBS siguientes: micrófono virtual para videollamadas.
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar
