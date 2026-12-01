@@ -1,15 +1,19 @@
 # PhoneVision
 
 Usa la cámara del **iPhone** como cámara de alta calidad en la **Mac**: vista previa en vivo por
-cable o Wi-Fi, control remoto de la cámara, fotos y grabación, audio y webcam virtual. Es solo para
-el ecosistema de Apple: una app universal con dos papeles.
+cable o Wi-Fi, control remoto de la cámara, fotos y grabación, audio y webcam virtual. En la Mac es
+además un pequeño **estudio en directo** al estilo de OBS: captura de pantalla, escenas, imágenes,
+GIF animados y textos encima, llave de croma, mezclador de audio, modo estudio, repetición
+instantánea y emisión RTMP a YouTube o Twitch. Es solo para el ecosistema de Apple: una app
+universal con dos papeles.
 
 - **En el iPhone**: captura la cámara (AVFoundation), codifica en H.264/H.265 por hardware
   (VideoToolbox) y espera a la Mac por cable (usbmuxd) o por Wi-Fi (TLS, Bonjour y emparejamiento
   por PIN).
 - **En la Mac**: encuentra los iPhone, muestra la vista previa (decodificación por hardware) y
   controla la cámara a distancia. También toma fotos, graba sin recodificar, reproduce el audio,
-  transfiere archivos y publica la webcam virtual «PhoneVision Camera».
+  transfiere archivos y publica la webcam virtual «PhoneVision Camera» y el micrófono virtual
+  «PhoneVision Micrófono». También usa sus propias cámaras y captura la pantalla.
 
 Requisitos: iOS 27.2 y macOS 27.2 o posteriores, en iPhone y Mac con Apple Silicon.
 
@@ -23,11 +27,17 @@ Requisitos: iOS 27.2 y macOS 27.2 o posteriores, en iPhone y Mac con Apple Silic
 | `Phone Vision/Shared/Media` | Annex-B ↔ AVCC, codificador de video y codificador AAC |
 | `Phone Vision/Shared/Policies.swift` | Bitrate adaptativo, protección térmica, sobrecarga y geometría de tocar para enfocar |
 | `Phone Vision/Phone` | App del iPhone: identidad TLS (llave P-256 en el llavero y certificado autofirmado), servidor, sesión, cámara, grabación, fotos, UI |
-| `Phone Vision/Desktop` | App de la Mac: usbmuxd, Bonjour, cliente, decodificador, grabador MP4/MOV, audio, UI |
+| `Phone Vision/Desktop/Client` | App de la Mac, estado: cliente del iPhone, escenas, perfiles, imágenes, captura, audio, atajos, modo estudio, directo, repetición |
+| `Phone Vision/Desktop/Media` | Decodificador, compositor (recuadro, lienzo, imágenes), fondo, croma, recorte del presentador, mezclador y filtros de audio, grabador MP4/MOV, captura de pantalla, GIF, textos |
+| `Phone Vision/Desktop/Live` | RTMP/RTMPS propio (AMF0, saludo, publicación) y codificación para la emisión |
+| `Phone Vision/Desktop/Discovery` | usbmuxd (cable) y Bonjour (Wi-Fi) |
+| `Phone Vision/Desktop/UI` | Ventana de la Mac: vista previa, barras de pestañas, tarjetas, tiradores para mover y redimensionar |
 | `Phone Vision/Desktop/VirtualCamera` | Instalación de la webcam virtual y envío de fotogramas a su *sink* |
+| `Phone Vision/AppIcon.icon` | Icono de la app (Icon Composer, Liquid Glass): «Ojo-lente», variante clara |
 | `CameraExtension` | Webcam virtual: extensión de sistema CoreMediaIO («PhoneVision Camera») |
+| `AudioDriver` | Micrófono virtual: complemento de Core Audio en C («PhoneVision Micrófono»), se compila con la app |
 | `Config` | `Info.plist` (Bonjour), entitlements de la app de Mac y de la extensión |
-| `Tests/Protocol` | Pruebas del protocolo y del emparejamiento (Swift, sin dispositivos) |
+| `Tests` | Pruebas sin dispositivos: protocolo, filtros de audio, mezclador, micrófono virtual, croma, GIF, emisión (servidor RTMP de prueba), medios y UI |
 
 ## Compilar y ejecutar
 
@@ -43,8 +53,15 @@ Firma: equipo `TD8HH27CU5`, bundle id `com.angelfernandez.phonevision`. La app d
 porque necesita `/var/run/usbmuxd` para la conexión por cable.
 
 ```sh
-Tests/Protocol/run.sh     # pruebas del protocolo y del emparejamiento → ALL PASSED
-Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón y mide saltos y movimiento
+Tests/Protocol/run.sh       # protocolo, emparejamiento y geometría del lienzo → ALL PASSED
+Tests/AudioFilters/run.sh   # filtros del micrófono con señales sintéticas
+Tests/Mixer/run.sh          # mezclador de audio real con dos tonos
+Tests/VirtualMic/run.sh     # carga el micrófono virtual como coreaudiod, sin instalarlo
+Tests/Chroma/run.sh         # llave de croma con una imagen sintética
+Tests/Gif/run.sh            # GIF y PNG animados de la pestaña Imagen
+Tests/Live/run.sh           # servidor RTMP de prueba: hace de YouTube y decodifica lo que recibe
+Tests/UI/run.sh             # arrastra los sliders de la app de Mac con el ratón y mide saltos
+Tests/Media/run.sh vcprobe|audioprobe|sync|vidcheck|fdiff …   # webcam virtual y archivos grabados
 ```
 
 ## Uso
@@ -84,10 +101,37 @@ Tests/UI/run.sh           # arrastra los sliders de la app de Mac con el ratón 
      peaking, con color y sensibilidad), **cebras** de sobreexposición, **histograma** y **espejo**.
    - **Capturar**: webcam virtual, foto a resolución completa (con temporizador y ráfaga), grabar en
      la Mac o en el iPhone, transferir.
-   - **Audio**: escuchar, volumen y salida.
-4. **Clic en la imagen** para enfocar y medir la luz en ese punto. Al girar el iPhone, la imagen se
+   - **Capturar** también tiene la **repetición instantánea**: guarda los últimos 30 s, 1 min o
+     2 min de lo que sale al aire (⌃⌥⌘S).
+   - **Audio**: **mezclador** (volumen, silencio y medidor del micrófono y del audio de la
+     pantalla), fuente de audio de las grabaciones, **filtros del micrófono** (paso alto, puerta de
+     ruido, compresor y limitador), **micrófono virtual** y escuchar.
+   - **Fondo** (en Video): la máscara puede venir del iPhone, de la Mac o de una **llave de croma**
+     (recorta un fondo verde, azul o de cualquier color, con cuentagotas).
+4. Segunda barra de pestañas (el estudio):
+   - **Pantalla**: captura una pantalla, una ventana o una aplicación (con su audio), con zona y
+     zoom, clics resaltados y configuraciones con nombre. La cámara va en un **recuadro** que se
+     mueve y redimensiona en la vista previa (rectángulo, redondeado o círculo, borde y sombra), o
+     como **presentador recortado** sin fondo.
+   - **Imagen**: logos, diapositivas, carteles y **GIF animados** (también PNG y WebP animados)
+     encima de la imagen, en todas las escenas o solo en algunas. Se mueven y redimensionan en la
+     vista previa.
+   - **Texto**: títulos, rótulos inferiores (nombre y cargo) y carteles con letra, color, caja y
+     sombra.
+   - **Directo**: emite por RTMP o RTMPS a YouTube, Twitch o cualquier servidor; la clave se guarda
+     en el llavero.
+   - **Atajos**: atajos globales (funcionan con PhoneVision en segundo plano) para escenas,
+     grabar, emitir, silenciar el micrófono, webcam virtual, transición y repetición.
+5. Barra superior:
+   - **Perfil**: guarda y cambia toda la configuración del estudio (escenas, fondo, imágenes,
+     audio, directo…).
+   - **Modo estudio**: «Vista previa» para preparar la siguiente escena sin que se vea y «Programa»
+     con lo que está al aire; «Transición» (⌘↩) la pasa al aire con corte o fundido.
+6. **Clic en la imagen** para enfocar y medir la luz en ese punto. Al girar el iPhone, la imagen se
    endereza sola.
-5. Atajos: ⌘P foto, ⌘R grabar/parar, ⌘G girar 90°, ⌘K webcam virtual, ⌘D desconectar.
+7. Atajos en la app: ⌘P foto, ⌘R grabar/parar, ⌘G girar 90°, ⌘K webcam virtual, ⌘D desconectar,
+   ⌘1…⌘9 escenas. Globales (por defecto): ⌃⌥⌘1…9 escenas, ⌃⌥⌘R grabar, ⌃⌥⌘L emitir, ⌃⌥⌘M
+   silenciar el micrófono, ⌃⌥⌘W webcam virtual, ⌃⌥⌘T transición, ⌃⌥⌘S repetición.
 
 Archivos en la Mac: `~/Pictures/PhoneVision` y `~/Movies/PhoneVision` (se pueden cambiar). En el
 iPhone: app Fotos y *Archivos → En mi iPhone → PhoneVision*.
@@ -106,6 +150,13 @@ La Mac publica la cámara **«PhoneVision Camera»** para FaceTime, Zoom, Teams,
 El video se gira derecho y se ajusta a 1920×1080 en la GPU. Sin iPhone conectado, o con la app
 cerrada, muestra «Sin señal». Al recompilar, vuelve a copiar la app a /Applications. Si cambia la
 extensión, macOS pide aprobarla otra vez.
+
+## Micrófono virtual
+
+La Mac puede publicar el micrófono **«PhoneVision Micrófono»**: la mezcla del mezclador (micrófono
+con sus filtros y audio de la pantalla) para Zoom, FaceTime, Meet, etc. Se instala desde la pestaña
+**Audio** (pide la contraseña de administrador y reinicia el audio del sistema una vez) y se puede
+desinstalar desde el mismo sitio.
 
 ## Qué se probó
 
@@ -127,11 +178,20 @@ extensión, macOS pide aprobarla otra vez.
   - **nivel, temperatura y tinte manuales, estabilización, asistencia de enfoque y cebras** comprobados
     en la cámara real. El histograma y las guías, con el patrón del simulador.
 
+- **Estudio en la Mac** (30/11–1/12): captura de pantalla, ventana y aplicación a 30 fps con el
+  iPhone 15 en el recuadro; imágenes, GIF animados y textos por escena; emisión contra el servidor
+  RTMP de prueba (30 fps, todos los fotogramas y el audio decodificados); filtros del micrófono con
+  la voz real; atajos globales desde otra app; perfiles; modo estudio; repetición instantánea;
+  croma contra una pared blanca; mezclador. Detalles en `ESTADO.md`.
+
 ## Pendiente / limitaciones
+
+- **Sin probar todavía:** emitir a YouTube o Twitch reales (y RTMPS real), el micrófono virtual
+  instalado y la webcam y el micrófono virtuales dentro de Zoom.
 
 - Probado con la cámara real (25/11): sliders sin saltos con las respuestas reales, grabación 4K
   H.265 en el iPhone a 30 fps (39 Mbps) con audio y «Transferir a la Mac», grabación en la Mac con el
-  micrófono real y la cámara frontal. Falta: la webcam dentro de Zoom u OBS.
+  micrófono real y la cámara frontal. La webcam virtual funciona en FaceTime y OBS 33; falta Zoom.
 - El Retrato de iOS solo existe en la cámara frontal, así que se quitó. En su lugar está el **fondo
   de la Mac** (segmentación de personas de Vision + Core Image): medido aparte, 1080p tarda ~3,5 ms
   en Rápida y ~9 ms en Equilibrada; 4K, ~8 y ~25 ms. Probado con el iPhone 15 por cable con una persona:
@@ -164,6 +224,10 @@ App de Mac (Xcode → Scheme → Run → Environment):
 | `PHONEVISION_LENS=Frontal` | Elige la lente por nombre |
 | `PHONEVISION_STATS_FILE=/ruta` | Escribe las estadísticas cada segundo (fps, latencias, luminancia media) |
 | `PHONEVISION_INSTALL_VCAM=1` / `PHONEVISION_VCAM=1` | Pide instalar la webcam virtual / la activa al arrancar |
+| `PHONEVISION_NO_AUTOCONNECT=1` | No se conecta al iPhone (segunda copia para pruebas) |
+| `PHONEVISION_SCREEN=1` | Empieza la captura de pantalla guardada |
+| `PHONEVISION_ADD_IMAGE=/ruta1:/ruta2` | Añade esas imágenes al abrir |
+| `PHONEVISION_LIVE_URL` + `PHONEVISION_LIVE_KEY` | Emite a ese servidor a los 3 s, sin guardar nada |
 
 App del iPhone: `PV_LOWLATENCY=1`, `PV_DIAG_NOENCODER`, `PV_DIAG_NOPHOTO`, `PV_DIAG_PRESET`,
 `PV_DIAG_NOCONTROLS`, `PV_DIAG_DEFAULTPIXELS`, `PV_FORCE_FORMAT`, `PV_DIAG_CLOCK` (desfase del reloj de la cámara). Los registros `CamDiag` muestran la

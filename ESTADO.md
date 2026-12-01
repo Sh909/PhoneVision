@@ -499,20 +499,25 @@ Se probaron también el «Visor» (esquinas + punto rojo), la «V» de luz y el 
 
 ## Para retomar
 
-Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
-estudio en directo para iPhone + Mac:
+Estado al cerrar el 1/12: todo guardado en git (`main`, sin remoto) y la versión Release
+instalada en /Applications y en el iPhone 15. PhoneVision ya es un pequeño estudio en directo para
+iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,
-  Continuidad, Vista de escritorio) y captura de pantalla, ventana o aplicación; imágenes y textos encima.
-- **Composición:** imagen en imagen, **escenas** (⌘1…⌘9, corte o fundido), **lienzo fijo**
-  (1920×1080, 1080×1920, 1280×720; encajar, rellenar o fondo desenfocado).
+  Continuidad, Vista de escritorio) y captura de pantalla, ventana o aplicación; imágenes, GIF
+  animados y textos encima, en todas las escenas o solo en algunas.
+- **Composición:** imagen en imagen (recuadro movible o presentador recortado), **escenas**
+  (⌘1…⌘9, corte o fundido), **lienzo fijo** (1920×1080, 1080×1920, 1280×720; encajar, rellenar o
+  fondo desenfocado), **modo estudio** (vista previa y programa).
 - **Fondo:** desenfocar, color o imagen. La máscara la calcula el iPhone (por defecto), la Mac,
-  o el iPhone con profundidad (lente «Principal»).
-- **Audio:** micrófono del iPhone, de la Mac o ninguno para las grabaciones de la Mac, más el audio
-  de la pantalla (mezclado con el de la Mac).
+  el iPhone con profundidad (lente «Principal») o una **llave de croma**.
+- **Audio:** micrófono del iPhone, de la Mac o ninguno, más el audio de la pantalla; **mezclador**
+  con volumen, silencio y medidores; **filtros** del micrófono.
 - **Salidas:** vista previa, webcam virtual «PhoneVision Camera» (probada en FaceTime y OBS 33),
-  grabación en la Mac (copia directa o recodificada), grabación en el iPhone y emisión en directo
-  (RTMP/RTMPS).
+  micrófono virtual «PhoneVision Micrófono» (sin instalar aún), grabación en la Mac (copia directa
+  o recodificada), grabación en el iPhone, emisión en directo (RTMP/RTMPS) y repetición
+  instantánea.
+- **Manejo:** atajos globales, perfiles completos del estudio, icono propio.
 
 ### Pendiente (por orden sugerido)
 
@@ -529,8 +534,13 @@ estudio en directo para iPhone + Mac:
 ```sh
 cd "/Users/angelf/Documents/Phone Vision"
 open "Phone Vision.xcodeproj"              # destino "My Mac" para la Mac, el iPhone para el teléfono
-Tests/Gif/run.sh                            # GIF animados de la pestaña Imagen
 Tests/Protocol/run.sh                       # protocolo, emparejamiento y geometría del lienzo
+Tests/AudioFilters/run.sh                   # filtros del micrófono
+Tests/Mixer/run.sh                          # mezclador de audio
+Tests/VirtualMic/run.sh                     # micrófono virtual sin instalarlo
+Tests/Chroma/run.sh                         # llave de croma
+Tests/Gif/run.sh                            # GIF animados de la pestaña Imagen
+Tests/Live/run.sh [puerto] [clave] [salida] [segundos]   # servidor RTMP de prueba
 Tests/UI/run.sh                             # arrastra los sliders de la pestaña visible (PVUI_PID=<pid>)
 Tests/Media/run.sh vcprobe 30 /tmp/vc       # lee «PhoneVision Camera» como Zoom/OBS
 Tests/Media/run.sh audioprobe|sync|vidcheck|fdiff <archivo.mp4>
