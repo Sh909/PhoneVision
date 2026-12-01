@@ -20,6 +20,7 @@ final class DesktopModel: ObservableObject {
     let macCameras = MacCameras()
     let screenSource = ScreenSource()
     let images = ImageSources()
+    let live = LiveController()
     let scenes = Scenes()
     let audioSources = AudioSources()
 
@@ -50,6 +51,7 @@ final class DesktopModel: ObservableObject {
         macCameras.client = client
         screenSource.client = client
         images.attach(client: client, scenes: scenes)
+        live.client = client
         scenes.attach(client: client, macCameras: macCameras, screen: screenSource)
         audioSources.attach(client: client, screen: screenSource)
         client.$mainSource.sink { [weak self] k in self?.background.macSourceActive = k == .mac }.store(in: &bag)
@@ -69,6 +71,10 @@ final class DesktopModel: ObservableObject {
         }
         // Diagnostics: start the saved screen capture at launch.
         if env["PHONEVISION_SCREEN"] == "1" { Task { await screenSource.start(makeMain: true) } }
+        // Diagnostics: start the live stream (server and key from the environment).
+        if live.diagnosticsRequested {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.live.start() }
+        }
         // Diagnostics: add images at launch (paths separated by ":").
         if let paths = env["PHONEVISION_ADD_IMAGE"] { images.add(paths.split(separator: ":").map { URL(fileURLWithPath: String($0)) }) }
         poll()

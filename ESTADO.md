@@ -353,6 +353,25 @@ ampliarla); al editarlo se vuelve a dibujar. Comparte con las imágenes todo lo 
   caja detrás (color y opacidad) y sombra.
 - Probado: rótulo con tildes y ñ, y título sobre la captura de pantalla.
 
+## Emitir en directo (30/11)
+
+Pestaña **Directo** y botón de antena en la barra. RTMP/RTMPS propio (sin librerías):
+`Desktop/Live/RTMPCore.swift` (AMF0, trozos), `RTMPClient.swift` (saludo, connect →
+releaseStream/FCPublish → createStream → publish, acks y pings, `deleteStream` al terminar),
+`LiveStreamer.swift` (la salida del programa ajustada a 1080p/720p con franjas, H.264 por hardware
+con `VideoEncoder`, clave cada 2 s, AAC; si la red se atrasa >1,5 s descarta hasta la siguiente
+clave), `LiveController.swift` (ajustes `pv.live`, clave en el llavero por servicio, reconexión
+2→15 s hasta 10 veces) y `LivePanel.swift`.
+
+- Se emite lo mismo que la vista previa y el audio de las grabaciones (mezcla de la Mac o AAC del
+  iPhone), desde `MediaPipeline.live`.
+- Servidor de prueba: `Tests/Live/run.sh [puerto] [clave] [salida] [segundos]` hace de YouTube,
+  decodifica todo lo recibido y guarda el último fotograma como PNG.
+- Diagnóstico: `PHONEVISION_LIVE_URL` + `PHONEVISION_LIVE_KEY` emiten a los 3 s sin guardar nada.
+- Probado contra el servidor de prueba: 30,0 fps, clave cada 2,0 s, 429/429 fotogramas y 668/668
+  de audio decodificados, cierre limpio, clave mala con mensaje claro. **Sin probar** contra
+  YouTube/Twitch reales (hace falta la clave del usuario) ni RTMPS real.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -367,15 +386,16 @@ estudio en directo para iPhone + Mac:
 - **Audio:** micrófono del iPhone, de la Mac o ninguno para las grabaciones de la Mac, más el audio
   de la pantalla (mezclado con el de la Mac).
 - **Salidas:** vista previa, webcam virtual «PhoneVision Camera» (probada en FaceTime y OBS 33),
-  grabación en la Mac (copia directa o recodificada) y grabación en el iPhone.
+  grabación en la Mac (copia directa o recodificada), grabación en el iPhone y emisión en directo
+  (RTMP/RTMPS).
 
 ### Pendiente (por orden sugerido)
 
-1. **Emitir en directo** (RTMP a YouTube/Twitch; en curso).
+1. **Micrófono virtual** (en curso). Probar la emisión con YouTube/Twitch reales.
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: micrófono virtual para videollamadas.
+4. Ideas tipo OBS siguientes: grabar y emitir a la vez con ajustes distintos, filtros de audio.
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar

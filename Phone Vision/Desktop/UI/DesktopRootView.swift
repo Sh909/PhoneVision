@@ -38,11 +38,11 @@ struct DesktopCommands: Commands {
 enum InspectorTab: String, CaseIterable, Identifiable {
     case stream = "Video", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
     // Second bar: sources (images, text… will join the screen later).
-    case screen = "Pantalla", images = "Imagen", text = "Texto"
+    case screen = "Pantalla", images = "Imagen", text = "Texto", live = "Directo"
     var id: String { rawValue }
 
     /// The two bars, top to bottom. Every bar has `columns` equal cells, so both line up.
-    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen, .images, .text]]
+    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen, .images, .text, .live]]
     static let columns = 5
 }
 
@@ -82,6 +82,7 @@ struct DesktopRootView: View {
                                 case .screen: ScreenPanel(source: model.screenSource, client: client, audio: model.audioSources)
                                 case .images: ImagePanel(images: model.images, client: client, scenes: model.scenes)
                                 case .text: TextPanel(images: model.images, client: client, scenes: model.scenes)
+                                case .live: LivePanel(live: model.live)
                                 }
                             }
                             .padding(12)
@@ -116,12 +117,31 @@ struct DesktopRootView: View {
                     Label("Webcam virtual", systemImage: model.vcam.enabled && model.vcam.connected ? "web.camera.fill" : "web.camera")
                 }
                 .tint(model.vcam.enabled && model.vcam.connected ? .green : nil)
+                LiveToolbarButton(live: model.live) { tab = .live; showInspector = true }
                 Button { showInspector.toggle() } label: { Label("Controles", systemImage: "sidebar.right") }
             }
         }
         .sheet(isPresented: Binding(get: { client.pinPrompt != nil }, set: { if !$0 { client.submitPin(nil) } })) {
             PinSheet(phone: client.pinPrompt ?? "") { client.submitPin($0) }
         }
+    }
+}
+
+/// Starts or stops the live stream when it is set up; else opens its tab. Its own view, so the
+/// stream's per-second stats do not redraw the window.
+struct LiveToolbarButton: View {
+    @ObservedObject var live: LiveController
+    let openTab: () -> Void
+
+    var body: some View {
+        Button {
+            if live.isLive { live.stop() } else if live.hasKey { live.start() } else { openTab() }
+        } label: {
+            Label(live.isLive ? "Terminar emisión" : "Emitir en directo",
+                  systemImage: live.isLive ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right")
+        }
+        .tint(live.phase == .live ? .red : nil)
+        .help(live.isLive ? "Terminar la emisión en directo" : "Emitir en directo")
     }
 }
 
