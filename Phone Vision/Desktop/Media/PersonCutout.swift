@@ -17,13 +17,25 @@ final class PersonCutout: @unchecked Sendable {
         return r
     }()
     private var lastSource: CVPixelBuffer?
+    private let keyer = ChromaKeyer()
+    private var lastChroma: ChromaSettings?
     private var lastMask: CIImage?
     private(set) var lastMs: Double = 0
 
     /// Mask of the person in `pb` turned upright by `rotation`, the size of the upright image
     /// (white = person). nil until the first mask exists.
-    func mask(_ pb: CVPixelBuffer, rotation: Int) -> CIImage? {
-        if pb === lastSource, let m = lastMask { return m }
+    /// `chroma`: cut by the backdrop's colour (a real green screen) instead of Vision.
+    func mask(_ pb: CVPixelBuffer, rotation: Int, chroma: ChromaSettings? = nil) -> CIImage? {
+        if pb === lastSource, chroma == lastChroma, let m = lastMask { return m }
+        if let chroma {
+            var img = CIImage(cvPixelBuffer: pb).oriented(BackgroundProcessor.orientation(rotation))
+            img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
+            lastMask = keyer.apply(img, chroma).mask
+            lastSource = pb
+            lastChroma = chroma
+            return lastMask
+        }
+        lastChroma = nil
         let t0 = CACurrentMediaTime()
         var img = CIImage(cvPixelBuffer: pb).oriented(BackgroundProcessor.orientation(rotation))
         img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))

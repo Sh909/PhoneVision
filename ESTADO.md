@@ -3,7 +3,7 @@
 **Alcance (25/11): solo ecosistema Apple, iPhone ↔ Mac.** Se quitaron el soporte de Android
 (adb), las referencias al PC y las pruebas contra Kotlin; la app de iOS es solo para iPhone.
 
-Última actualización: **30 de noviembre de 2026**. Contexto general: [`README.md`](README.md).
+Última actualización: **1 de diciembre de 2026**. Contexto general: [`README.md`](README.md).
 
 ## Resumen
 
@@ -456,6 +456,20 @@ alimenta con `requestMediaDataWhenReady`, así el escritor intercala solo). `Rep
 - Sin explicar: en una prueba `pv.hotkeys` apareció escrito con los atajos predeterminados sin
   editarlos; no se pudo reproducir (abrir, ⌃⌥⌘S, cerrar). Inofensivo; vigilar.
 
+## Llave de croma (30/11–1/12)
+
+Nueva fuente de máscara **«Croma»** (`MaskSource.chroma`) en la tarjeta Fondo: el fondo
+(desenfocar, color, imagen) y el presentador recortado sobre la pantalla se recortan por el color
+del fondo. `ChromaKeyer` (`Desktop/Media/ChromaKey.swift`): dos cubos de color en la GPU
+(`CIColorCubeWithColorSpace`, 48³), rehechos solo al cambiar los ajustes: máscara por distancia
+en Cb/Cr (las sombras del croma también se van) y quitar reflejo limitando el canal dominante del
+color clave a la media de los otros dos. Con un color clave neutro (pared blanca) también cuenta
+el brillo. Ajustes en `pv.bg.chroma` (van en los perfiles). Cuentagotas con `NSColorSampler`.
+
+- `Tests/Chroma/run.sh`: 14 comprobaciones con una imagen sintética.
+- Probado con la cámara de la Mac contra la pared blanca del usuario (no tiene croma): se van
+  pared y techo, se quedan silla, cortinas y muebles; ~7 ms por fotograma.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -475,13 +489,13 @@ estudio en directo para iPhone + Mac:
 
 ### Pendiente (por orden sugerido)
 
-1. Probar con el usuario: emisión a YouTube/Twitch reales e instalar el micrófono virtual.
-   Instalar en /Applications la versión con todo lo nuevo.
+1. Probar con el usuario: emisión a YouTube/Twitch reales (y RTMPS) e instalar el micrófono
+   virtual. La versión del 1/12 ya está en /Applications (Release).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: llave de croma (en curso), mezclador de audio con volumen por
-   fuente, más transiciones.
+4. Ideas tipo OBS siguientes: mezclador de audio con volumen por fuente, más transiciones
+   (deslizar, barrido, stinger).
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar

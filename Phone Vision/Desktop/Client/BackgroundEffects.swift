@@ -18,6 +18,10 @@ final class BackgroundEffects: ObservableObject {
     @Published var quality: SegmentationQuality { didSet { d.set(quality.rawValue, forKey: "pv.bg.quality"); sync() } }
     @Published var edgeSoftness: Double { didSet { d.set(edgeSoftness, forKey: "pv.bg.edge"); sync() } }
     @Published var source: MaskSource { didSet { d.set(source.rawValue, forKey: "pv.bg.source"); sync() } }
+    /// Chroma key (when the mask source is «Croma»).
+    @Published var chroma: ChromaSettings {
+        didSet { guard chroma != oldValue else { return }; d.set(try? JSONEncoder().encode(chroma), forKey: "pv.bg.chroma"); sync() }
+    }
     /// Diagnostics only (not saved).
     @Published var view: BackgroundView = .result { didSet { sync() } }
     /// The picture comes from a Mac camera: the mask is computed here, the iPhone does nothing.
@@ -43,6 +47,7 @@ final class BackgroundEffects: ObservableObject {
         // Default: the iPhone computes the mask (same quality, ~20 ms less latency); the Mac
         // takes over by itself when no mask arrives.
         source = MaskSource(rawValue: d.string(forKey: "pv.bg.source") ?? "") ?? .phone
+        chroma = d.data(forKey: "pv.bg.chroma").flatMap { try? JSONDecoder().decode(ChromaSettings.self, from: $0) } ?? ChromaSettings()
         if let rgb = d.array(forKey: "pv.bg.color") as? [Double], rgb.count == 3 {
             color = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
         } else {
@@ -54,7 +59,7 @@ final class BackgroundEffects: ObservableObject {
 
     /// The phone only works while the effect is on and asks for its data.
     var auxRequest: AuxRequest {
-        guard active, source != .mac, !macSourceActive else { return AuxRequest() }
+        guard active, source != .mac, source != .chroma, !macSourceActive else { return AuxRequest() }
         return AuxRequest(personMask: true, depth: source == .phoneDepth, quality: quality == .fast ? 0 : 1)
     }
 
@@ -65,6 +70,7 @@ final class BackgroundEffects: ObservableObject {
         quality = SegmentationQuality(rawValue: d.string(forKey: "pv.bg.quality") ?? "") ?? .balanced
         edgeSoftness = d.object(forKey: "pv.bg.edge") as? Double ?? 0.3
         source = MaskSource(rawValue: d.string(forKey: "pv.bg.source") ?? "") ?? .phone
+        chroma = d.data(forKey: "pv.bg.chroma").flatMap { try? JSONDecoder().decode(ChromaSettings.self, from: $0) } ?? ChromaSettings()
         if let rgb = d.array(forKey: "pv.bg.color") as? [Double], rgb.count == 3 {
             color = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
         } else {
@@ -122,6 +128,7 @@ final class BackgroundEffects: ObservableObject {
         c.quality = quality
         c.edgeSoftness = edgeSoftness
         c.source = source
+        c.chroma = chroma
         c.view = view
         processor.configure(c)
         onAuxRequest?(auxRequest)

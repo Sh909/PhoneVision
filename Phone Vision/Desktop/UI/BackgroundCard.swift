@@ -58,20 +58,64 @@ struct BackgroundCard: View {
                     EqualSegments(options: SegmentationQuality.allCases, selection: $fx.quality) { $0.rawValue }
                 }
                 HStack(spacing: 10) {
-                    Text("Máscara")
-                    EqualSegments(options: MaskSource.allCases, selection: $fx.source) { $0.rawValue }
-                }
-                HStack(spacing: 10) {
                     Text("Ver")
                     EqualSegments(options: BackgroundView.allCases, selection: $fx.view) { $0.rawValue }
                 }
                 ProcessingTime(fx: fx)
             }
+            // Also with «Normal»: the presenter cut-out uses the same mask source.
+            HStack(spacing: 10) {
+                Text("Máscara")
+                EqualSegments(options: MaskSource.allCases, selection: $fx.source) { $0.rawValue }
+            }
+            if fx.source == .chroma { chromaControls }
         }
     }
 
     private func float(_ b: Binding<Double>) -> Binding<Float> {
         Binding(get: { Float(b.wrappedValue) }, set: { b.wrappedValue = Double($0) })
+    }
+
+    // MARK: Chroma key
+
+    private enum KeyPreset: String, CaseIterable, Hashable { case green = "Verde", blue = "Azul", other = "Otro" }
+
+    @ViewBuilder
+    private var chromaControls: some View {
+        HStack(spacing: 8) {
+            Text("Color del fondo")
+            EqualSegments(options: KeyPreset.allCases, selection: Binding(
+                get: { fx.chroma.color == ChromaSettings.green ? .green : fx.chroma.color == ChromaSettings.blue ? .blue : .other },
+                set: { p in
+                    switch p {
+                    case .green: fx.chroma.color = ChromaSettings.green
+                    case .blue: fx.chroma.color = ChromaSettings.blue
+                    case .other: break
+                    }
+                })) { $0.rawValue }
+        }
+        HStack(spacing: 8) {
+            ColorPicker("Color exacto", selection: Binding(
+                get: { let c = fx.chroma.color + [0, 0, 0]; return Color(.sRGB, red: c[0], green: c[1], blue: c[2]) },
+                set: { setKey(NSColor($0)) }), supportsOpacity: false)
+            Spacer()
+            Button {
+                NSColorSampler().show { picked in if let picked { setKey(picked) } }
+            } label: {
+                Label("Tomar de la imagen", systemImage: "eyedropper")
+            }
+            .help("Haz clic en el fondo de la vista previa para usar su color exacto")
+        }
+        LabeledSlider(title: "Similitud", value: float($fx.chroma.similarity), range: 0...1) { "\(Int(($0 * 100).rounded())) %" }
+        LabeledSlider(title: "Suavidad", value: float($fx.chroma.smoothness), range: 0...1) { "\(Int(($0 * 100).rounded())) %" }
+        LabeledSlider(title: "Quitar reflejo", value: float($fx.chroma.spill), range: 0...1) { "\(Int(($0 * 100).rounded())) %" }
+        Text("Ajusta con «Ver: Máscara»: el fondo debe quedar negro y tú, blanco. Sube «Similitud» si quedan manchas del fondo; bájala si desaparecen partes de ti. También recorta al presentador sobre la pantalla.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func setKey(_ ns: NSColor) {
+        guard let c = ns.usingColorSpace(.sRGB) else { return }
+        fx.chroma.color = [Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)]
     }
 }
 
@@ -133,6 +177,10 @@ private struct ProcessingTime: View {
         guard fx.active else { return ["Elige una imagen para activar el efecto."] }
         let s = fx.processor.stats
         var out = [s.macMs.map { String(format: "Mac: %.1f ms por fotograma", $0) } ?? "Esperando video…"]
+        if fx.source == .chroma {
+            out.append("Croma: la máscara sale del color del fondo")
+            return out
+        }
         if fx.macSourceActive {
             out.append("Cámara de la Mac: la máscara la calcula la Mac")
             return out

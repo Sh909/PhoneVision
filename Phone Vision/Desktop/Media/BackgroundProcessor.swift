@@ -20,9 +20,10 @@ enum SegmentationQuality: String, CaseIterable, Identifiable {
 }
 
 /// Who computes "what is person": the Mac (from the decoded video) or the iPhone (from the
-/// uncompressed frame), optionally refined with the dual camera's depth.
+/// uncompressed frame), optionally refined with the dual camera's depth, or a chroma key
+/// (a real green or blue backdrop).
 enum MaskSource: String, CaseIterable, Identifiable {
-    case mac = "Mac", phone = "iPhone", phoneDepth = "iPhone + prof."
+    case mac = "Mac", phone = "iPhone", phoneDepth = "iPhone + prof.", chroma = "Croma"
     var id: String { rawValue }
 }
 
@@ -43,6 +44,7 @@ struct BackgroundConfig {
     var edgeSoftness: Double = 0.3
     var source: MaskSource = .mac
     var view: BackgroundView = .result
+    var chroma = ChromaSettings()
 
     var active: Bool { mode != .off && (mode != .image || image != nil) }
 }
@@ -83,6 +85,14 @@ final class BackgroundProcessor: @unchecked Sendable {
     private let context = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!])
     private let handler = VNSequenceRequestHandler()
     private var request = VNGeneratePersonSegmentationRequest()
+    private let keyer = ChromaKeyer()
+
+    /// The chroma key settings while the mask comes from a chroma key (the presenter cut-out
+    /// uses them too), else nil.
+    var chromaKey: ChromaSettings? {
+        lock.lock(); defer { lock.unlock() }
+        return config.source == .chroma ? config.chroma : nil
+    }
     private var pool: CVPixelBufferPool?
     private var poolSize = CGSize.zero
     private var lastMask: CIImage?
@@ -185,12 +195,12 @@ final class BackgroundProcessor: @unchecked Sendable {
     func process(_ pb: CVPixelBuffer, rotation: Int, captureUs: Int64, phoneData: Bool = true) -> CVPixelBuffer? {
         lock.lock()
         var c = config
-        if !phoneData { c.source = .mac }
+        if !phoneData && c.source != .chroma { c.source = .mac }
         // An iPhone mask more than 0.5 s away from this frame is stale: compute here instead.
-        let maskEntry = c.source == .mac ? nil : nearest(masks, captureUs).flatMap { abs($0.captureUs - captureUs) < 500_000 ? $0 : nil }
+        let maskEntry = c.source == .mac || c.source == .chroma ? nil : nearest(masks, captureUs).flatMap { abs($0.captureUs - captureUs) < 500_000 ? $0 : nil }
         let depthEntry = c.source == .phoneDepth ? nearest(depths, captureUs).flatMap { abs($0.captureUs - captureUs) < 500_000 ? $0 : nil } : nil
-        let useMac = c.source == .mac || maskEntry == nil
-        fallback = c.source != .mac && maskEntry == nil
+        let useMac = c.source == .mac || (c.source != .chroma && maskEntry == nil)
+        fallback = c.source != .mac && c.source != .chroma && maskEntry == nil
         depthFrames += 1
         let refreshLevel = personDisparity == nil || depthFrames % 3 == 0
         let previousLevel = personDisparity
@@ -209,7 +219,12 @@ final class BackgroundProcessor: @unchecked Sendable {
 
         // 2. Person mask: computed here, or the iPhone's for this frame.
         var mask: CIImage? = nil
-        if useMac {
+        if c.source == .chroma {
+            // Chroma key: the backdrop's colour is the mask; the person loses its colour cast.
+            let keyed = keyer.apply(src, c.chroma)
+            mask = keyed.mask
+            src = keyed.picture
+        } else if useMac {
             if request.qualityLevel != c.quality.vision { request = VNGeneratePersonSegmentationRequest() }
             request.qualityLevel = c.quality.vision
             request.outputPixelFormat = kCVPixelFormatType_OneComponent8

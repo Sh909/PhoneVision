@@ -454,7 +454,7 @@ final class MediaPipeline: @unchecked Sendable {
         // Presenter cut-out: the person mask of the window's camera.
         var pipMask: CIImage?
         if pipConfig.enabled, pipConfig.cutout, overlay?.isCamera == true, let sec = second {
-            pipMask = cutout.mask(sec.buffer, rotation: sec.rotation)
+            pipMask = cutout.mask(sec.buffer, rotation: sec.rotation, chroma: bg?.chromaKey)
         }
         if pipConfig.enabled || canvasConfig.size != .auto || !images.isEmpty,
            let composed = compositor.compose(main: pb, mainRotation: rotation, pip: pipConfig.enabled ? second?.buffer : nil,
