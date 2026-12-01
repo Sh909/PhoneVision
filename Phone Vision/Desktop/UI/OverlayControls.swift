@@ -48,6 +48,7 @@ struct OverlayRow: View {
             parts.append("Todas las escenas")
         }
         if o.locked { parts.append("bloqueada") }
+        if !o.isText && images.isAnimated(o.id) { parts.append("animada") }
         return parts.joined(separator: " · ")
     }
 }

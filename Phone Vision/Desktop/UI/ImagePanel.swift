@@ -39,7 +39,7 @@ struct ImagePanel: View {
     private var listCard: some View {
         Card(title: "Imágenes") {
             if pictures.isEmpty {
-                Text("Añade un logo, una diapositiva o un cartel. Se muestran encima de cualquier escena y salen en la grabación y en la webcam virtual. También puedes soltar archivos aquí.")
+                Text("Añade un logo, una diapositiva, un cartel o un GIF animado. Se muestran encima de cualquier escena y salen en la grabación y en la webcam virtual. También puedes soltar archivos aquí.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             // Front image first (the list shows the top of the stack at the top).

@@ -340,6 +340,13 @@ cualquier escena (vista previa, grabación y webcam virtual).
   aplicada y `currentSceneID()` la que manda (la activa si sigue en pantalla, si no la que coincida).
   Probado: logo solo en «Pantalla», desaparece en «Pantalla + Mac» y vuelve.
 
+- **GIF animados (1/12):** GIF, PNG y WebP animados se reproducen en bucle (`PictureLoader`:
+  todos los fotogramas decodificados una vez, máx. 1280 px y 384 MB en total, 1000 fotogramas;
+  `ImageLayer.image(atUs:)` elige el fotograma según el reloj de la app). Retardos < 0,011 s = 0,1 s.
+  Siempre en bucle (se ignora el número de repeticiones). En la lista pone «animada».
+  `Tests/Gif/run.sh`: 11 comprobaciones (GIF con fotogramas parciales escrito a mano, tamaño, APNG).
+  Probado en la app sobre la captura de pantalla a 30 fps.
+
 ## Textos encima de la imagen (30/11)
 
 Pestaña **Texto** (segunda barra: Pantalla · Imagen · Texto). Un texto es un `ImageOverlay` con
@@ -510,7 +517,7 @@ estudio en directo para iPhone + Mac:
 ### Pendiente (por orden sugerido)
 
 1. Probar con el usuario: emisión a YouTube/Twitch reales (y RTMPS) e instalar el micrófono
-   virtual. La versión con el mezclador y el icono nuevo ya está en /Applications (Release, 1/12).
+   virtual. La versión con el icono nuevo y los GIF animados ya está en /Applications (Release, 1/12).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
@@ -522,6 +529,7 @@ estudio en directo para iPhone + Mac:
 ```sh
 cd "/Users/angelf/Documents/Phone Vision"
 open "Phone Vision.xcodeproj"              # destino "My Mac" para la Mac, el iPhone para el teléfono
+Tests/Gif/run.sh                            # GIF animados de la pestaña Imagen
 Tests/Protocol/run.sh                       # protocolo, emparejamiento y geometría del lienzo
 Tests/UI/run.sh                             # arrastra los sliders de la pestaña visible (PVUI_PID=<pid>)
 Tests/Media/run.sh vcprobe 30 /tmp/vc       # lee «PhoneVision Camera» como Zoom/OBS

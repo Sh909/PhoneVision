@@ -90,10 +90,9 @@ final class ImageSources: ObservableObject {
     weak var scenes: Scenes?
     private var bag: Set<AnyCancellable> = []
     /// Loaded pictures (GPU-shared memory), by image.
-    private var cache: [UUID: (image: CIImage, size: CGSize)] = [:]
+    private var cache: [UUID: LoadedPicture] = [:]
     private let d = UserDefaults.standard
 
-    static let maxSide: CGFloat = 2560
     static let margin = 0.025
 
     static var folder: URL {
@@ -160,7 +159,7 @@ final class ImageSources: ObservableObject {
                 self.error = "No se pudo copiar «\(url.lastPathComponent)»: \(error.localizedDescription)"
                 continue
             }
-            guard Self.load(target) != nil else {
+            guard PictureLoader.load(target) != nil else {
                 try? FileManager.default.removeItem(at: target)
                 self.error = "«\(url.lastPathComponent)» no es una imagen que PhoneVision pueda abrir"
                 continue
@@ -221,6 +220,9 @@ final class ImageSources: ObservableObject {
         guard let i = items.firstIndex(where: { $0.id == id }), i > 0 else { return }
         items.swapAt(i, i - 1)
     }
+
+    /// An animated GIF, PNG or WebP (it plays in a loop).
+    func isAnimated(_ id: UUID) -> Bool { loaded(id)?.isAnimated ?? false }
 
     /// Image size in pixels (for aspect ratio), when loaded.
     func pixelSize(_ id: UUID) -> CGSize? { cache[id]?.size ?? loaded(id)?.size }
@@ -293,55 +295,23 @@ final class ImageSources: ObservableObject {
     func layers(forScene scene: UUID?) -> [ImageLayer] {
         items.filter { $0.visible && $0.appears(in: scene) }.compactMap { o in
             guard let l = loaded(o.id) else { return nil }
-            return ImageLayer(id: o.id, image: l.image, x: o.x, y: o.y, width: o.width, opacity: o.opacity)
+            return ImageLayer(id: o.id, image: l.image, frames: l.frames, frameEnds: l.frameEnds,
+                              x: o.x, y: o.y, width: o.width, opacity: o.opacity)
         }
     }
 
-    private func loaded(_ id: UUID) -> (image: CIImage, size: CGSize)? {
+    private func loaded(_ id: UUID) -> LoadedPicture? {
         if let c = cache[id] { return c }
         guard let o = items.first(where: { $0.id == id }) else { return nil }
-        let loaded: (image: CIImage, size: CGSize)?
+        let loaded: LoadedPicture?
         if let style = o.text {
-            loaded = TextRenderer.render(style).flatMap(Self.surface)
+            loaded = TextRenderer.render(style).flatMap(PictureLoader.surface).map { LoadedPicture(image: $0.image, size: $0.size) }
         } else {
-            loaded = Self.load(Self.folder.appendingPathComponent(o.file))
+            loaded = PictureLoader.load(Self.folder.appendingPathComponent(o.file))
         }
         guard let l = loaded else { return nil }
         cache[id] = l
         return l
-    }
-
-    /// Decodes once (EXIF orientation applied, at most 2560 px) into an IOSurface-backed
-    /// buffer, so drawing it every frame costs no decoding or upload.
-    static func load(_ url: URL) -> (image: CIImage, size: CGSize)? {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxSide,
-              ] as CFDictionary) else { return nil }
-        return surface(cg)
-    }
-
-    /// A picture in an IOSurface-backed buffer (drawn every frame at no decoding cost).
-    static func surface(_ cg: CGImage) -> (image: CIImage, size: CGSize)? {
-        let w = cg.width, h = cg.height
-        var pb: CVPixelBuffer?
-        let attrs: [CFString: Any] = [
-            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
-            kCVPixelBufferMetalCompatibilityKey: true,
-            kCVPixelBufferCGBitmapContextCompatibilityKey: true,
-        ]
-        guard CVPixelBufferCreate(kCFAllocatorDefault, w, h, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &pb) == kCVReturnSuccess,
-              let pb else { return nil }
-        CVPixelBufferLockBaseAddress(pb, [])
-        defer { CVPixelBufferUnlockBaseAddress(pb, []) }
-        guard let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pb), width: w, height: h, bitsPerComponent: 8,
-                                  bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        return (CIImage(cvPixelBuffer: pb), CGSize(width: w, height: h))
     }
 
     private func save() {

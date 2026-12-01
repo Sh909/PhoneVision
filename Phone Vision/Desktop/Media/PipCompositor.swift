@@ -151,13 +151,24 @@ struct PipSettings: Equatable, Codable {
 /// An image drawn over the output (logo, slide, banner): already loaded, upright, origin at 0.
 struct ImageLayer {
     let id: UUID
+    /// The still picture, or the first frame of an animation (it sets the size).
     let image: CIImage
+    /// An animation (GIF, animated PNG or WebP): every frame and when each one ends, in
+    /// seconds from the start of a loop. Empty for a still picture.
+    var frames: [CIImage] = []
+    var frameEnds: [Double] = []
     /// Centre, as a fraction of the output (top-left origin).
     var x: Double
     var y: Double
     /// Width as a fraction of the output width (the height follows the image).
     var width: Double
     var opacity: Double
+
+    /// The picture to draw at that moment (animations loop forever on the app's clock).
+    func image(atUs us: Int64) -> CIImage {
+        guard frames.count > 1 else { return image }
+        return frames[LoadedPicture.frameIndex(ends: frameEnds, at: Double(us) / 1_000_000)]
+    }
 
     /// Rectangle on a canvas, top-left origin.
     func rect(canvas: CGSize) -> CGRect {
@@ -290,14 +301,16 @@ final class PipCompositor: @unchecked Sendable {
     private func drawImages(_ images: [ImageLayer], on base: CIImage, canvas: CGRect) -> CIImage {
         var out = base
         var rects: [UUID: CGRect] = [:]
+        let now = monotonicTimeUs()
         for l in images {
+            let picture = l.image(atUs: now)
             let top = l.rect(canvas: canvas.size)
             rects[l.id] = CGRect(x: top.minX / canvas.width, y: top.minY / canvas.height,
                                  width: top.width / canvas.width, height: top.height / canvas.height)
             // Core Image's origin is the bottom-left corner.
             let rect = CGRect(x: top.minX, y: canvas.height - top.maxY, width: top.width, height: top.height)
-            var img = l.image.transformed(by: CGAffineTransform(scaleX: rect.width / max(l.image.extent.width, 1),
-                                                                y: rect.height / max(l.image.extent.height, 1)))
+            var img = picture.transformed(by: CGAffineTransform(scaleX: rect.width / max(picture.extent.width, 1),
+                                                                y: rect.height / max(picture.extent.height, 1)))
                 .transformed(by: CGAffineTransform(translationX: rect.minX, y: rect.minY))
             if l.opacity < 0.999 {
                 img = img.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(max(l.opacity, 0)))])
