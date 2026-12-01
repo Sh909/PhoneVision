@@ -58,6 +58,28 @@ final class BackgroundEffects: ObservableObject {
         return AuxRequest(personMask: true, depth: source == .phoneDepth, quality: quality == .fast ? 0 : 1)
     }
 
+    /// Re-reads the saved background settings (a profile was switched).
+    func reload() {
+        mode = BackgroundMode(rawValue: d.string(forKey: "pv.bg.mode") ?? "") ?? .off
+        blurAmount = d.object(forKey: "pv.bg.blur") as? Double ?? 0.6
+        quality = SegmentationQuality(rawValue: d.string(forKey: "pv.bg.quality") ?? "") ?? .balanced
+        edgeSoftness = d.object(forKey: "pv.bg.edge") as? Double ?? 0.3
+        source = MaskSource(rawValue: d.string(forKey: "pv.bg.source") ?? "") ?? .phone
+        if let rgb = d.array(forKey: "pv.bg.color") as? [Double], rgb.count == 3 {
+            color = Color(red: rgb[0], green: rgb[1], blue: rgb[2])
+        } else {
+            color = Color(red: 0, green: 0.8, blue: 0.2)
+        }
+        if let path = d.string(forKey: "pv.bg.image") {
+            loadImage(URL(fileURLWithPath: path))
+        } else {
+            image = nil
+            imageURL = nil
+        }
+        if mode == .image && image == nil { mode = .off }
+        sync()
+    }
+
     func chooseImage() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]

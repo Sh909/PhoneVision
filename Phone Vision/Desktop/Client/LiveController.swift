@@ -82,6 +82,11 @@ final class LiveController: ObservableObject {
         settings = d.data(forKey: "pv.live").flatMap { try? JSONDecoder().decode(LiveSettings.self, from: $0) } ?? LiveSettings()
     }
 
+    /// Re-reads the saved stream settings (a profile was switched; never while live).
+    func reload() {
+        settings = d.data(forKey: "pv.live").flatMap { try? JSONDecoder().decode(LiveSettings.self, from: $0) } ?? LiveSettings()
+    }
+
     // MARK: Stream key (Keychain)
 
     private static let keychainService = "com.angelfernandez.phonevision.live"

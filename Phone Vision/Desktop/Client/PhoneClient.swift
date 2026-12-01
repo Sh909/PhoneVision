@@ -690,6 +690,16 @@ final class PhoneClient: ObservableObject {
 
     // MARK: - Commands
 
+    /// Re-reads the studio settings (a profile was switched): window, canvas and the iPhone's
+    /// stream settings (the phone camera restarts only if those changed).
+    func reloadStudio() {
+        pip = settings.pip
+        canvas = settings.canvas
+        let c = settings.streamConfig
+        guard c != config else { return }
+        if stream != nil { updateConfig(c) } else { config = c }
+    }
+
     func updateConfig(_ c: StreamConfig) {
         config = c
         settings.streamConfig = c

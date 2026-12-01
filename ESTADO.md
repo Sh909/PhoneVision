@@ -413,6 +413,21 @@ mientras se graba una combinación; avisa si otra app la usa). `HotkeyHUD`: avis
 - Probado desde Finder: escena, grabar/detener, silenciar (grabación en silencio total) y cambiar
   un atajo. Con dos PhoneVision abiertos solo el primero recibe los atajos.
 
+## Perfiles completos del estudio (30/11)
+
+`Profiles` + menú «Perfil» en la barra (subtítulo de la ventana con el perfil). Un perfil es una
+copia de las claves del estudio (`Profiles.keys` y los prefijos `pv.bg.`/`pv.assist.`) en
+`~/Library/Application Support/PhoneVision/Profiles/<id>.plist`; la lista en `pv.profiles`.
+
+- Se guarda solo al cambiar de perfil; al aplicar, las claves que falten se borran (vuelven a
+  su valor por defecto) y `DesktopModel.reloadStudio()` llama a `reload()` de escenas, cliente
+  (recuadro, lienzo, ajustes del iPhone: la cámara solo se reinicia si cambian), captura,
+  imágenes, audio, fondo, guías y directo. Bloqueado mientras se graba o se emite.
+- No van en el perfil: iPhones emparejados, conexión, carpetas, atajos, micrófono virtual,
+  claves (llavero). Una imagen quitada en un perfil no borra su archivo si otro la usa.
+- Probado: perfil vacío, título solo en «Prueba», ida y vuelta. Ajustes del usuario restaurados
+  idénticos a la copia (ojo: `defaults import` mezcla, no reemplaza).
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -433,11 +448,12 @@ estudio en directo para iPhone + Mac:
 ### Pendiente (por orden sugerido)
 
 1. Probar con el usuario: emisión a YouTube/Twitch reales e instalar el micrófono virtual.
-   **Perfiles completos del estudio** (en curso).
+   Instalar en /Applications la versión con todo lo nuevo.
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: perfiles completos (todo el estudio).
+4. Ideas tipo OBS siguientes: modo estudio (vista previa y programa), repetición instantánea,
+   llave de croma, mezclador de audio con volumen por fuente, más transiciones.
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar

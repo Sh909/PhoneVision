@@ -80,6 +80,21 @@ final class PreviewAssists: ObservableObject {
         sync()
     }
 
+    /// Re-reads the saved guides (a profile was switched).
+    func reload() {
+        grid = d.bool(forKey: "pv.assist.grid")
+        aspect = AspectGuide(rawValue: d.string(forKey: "pv.assist.aspect") ?? "") ?? .none
+        level = d.bool(forKey: "pv.assist.level")
+        peaking = d.bool(forKey: "pv.assist.peaking")
+        peakingColor = PeakingColor(rawValue: d.string(forKey: "pv.assist.peakColor") ?? "") ?? .red
+        peakingThreshold = d.object(forKey: "pv.assist.peakThr") as? Double ?? 0.35
+        zebras = d.bool(forKey: "pv.assist.zebras")
+        zebraLevel = d.object(forKey: "pv.assist.zebraLevel") as? Double ?? 95
+        histogram = d.bool(forKey: "pv.assist.histogram")
+        mirror = d.bool(forKey: "pv.assist.mirror")
+        sync()
+    }
+
     private func sync() {
         analyzer.configure(.init(peaking: peaking, peakingColor: peakingColor.rgb, peakingThreshold: peakingThreshold,
                                  zebras: zebras, zebraLevel: zebraLevel / 100, histogram: histogram))

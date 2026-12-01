@@ -65,6 +65,14 @@ final class AudioSources: ObservableObject {
             .store(in: &bag)
     }
 
+    /// Re-reads the saved audio settings (a profile was switched).
+    func reload() {
+        source = AudioSourceKind(rawValue: d.string(forKey: "pv.audio.source") ?? "") ?? .phone
+        micID = d.string(forKey: "pv.audio.mic")
+        screenVolume = d.object(forKey: "pv.audio.screenVolume") as? Float ?? 1
+        filters = d.data(forKey: "pv.audio.filters").flatMap { try? JSONDecoder().decode(AudioFilterSettings.self, from: $0) } ?? AudioFilterSettings()
+    }
+
     func attach(client: PhoneClient, screen: ScreenSource) {
         self.client = client
         self.screen = screen

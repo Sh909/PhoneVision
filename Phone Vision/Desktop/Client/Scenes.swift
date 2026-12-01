@@ -52,20 +52,35 @@ final class Scenes: ObservableObject {
             let added = d.bool(forKey: "pv.scenes.screenAdded") ? [] : Self.screenScenes.filter { new in !list.contains { $0.name == new.name } }
             scenes = list + added
         } else {
-            var window = PipSettings()
-            window.enabled = true
-            scenes = [
-                SceneLayout(name: "iPhone", main: .phone, pip: PipSettings()),
-                SceneLayout(name: "Mac", main: .mac, pip: PipSettings()),
-                SceneLayout(name: "iPhone + Mac", main: .phone, pip: window),
-                SceneLayout(name: "Mac + iPhone", main: .mac, pip: window),
-            ] + Self.screenScenes
+            scenes = Self.defaultScenes
         }
         transition = SceneTransition(rawValue: d.string(forKey: "pv.scenes.transition") ?? "") ?? .fade
         if !d.bool(forKey: "pv.scenes.screenAdded") {
             save()   // didSet does not run in init
             d.set(true, forKey: "pv.scenes.screenAdded")
         }
+    }
+
+    /// The scenes a new studio (or a new empty profile) starts with.
+    static var defaultScenes: [SceneLayout] {
+        var window = PipSettings()
+        window.enabled = true
+        return [
+            SceneLayout(name: "iPhone", main: .phone, pip: PipSettings()),
+            SceneLayout(name: "Mac", main: .mac, pip: PipSettings()),
+            SceneLayout(name: "iPhone + Mac", main: .phone, pip: window),
+            SceneLayout(name: "Mac + iPhone", main: .mac, pip: window),
+        ] + screenScenes
+    }
+
+    /// Re-reads the saved scenes (a profile was switched).
+    func reload() {
+        let list = d.data(forKey: "pv.scenes").flatMap { try? JSONDecoder().decode([SceneLayout].self, from: $0) }
+        scenes = (list?.isEmpty ?? true) ? Self.defaultScenes : list!
+        transition = SceneTransition(rawValue: d.string(forKey: "pv.scenes.transition") ?? "") ?? .fade
+        pending = nil
+        activeID = nil
+        message = nil
     }
 
     /// The screen alone, and the screen with each camera in the bottom-right box.

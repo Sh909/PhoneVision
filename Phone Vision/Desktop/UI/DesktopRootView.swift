@@ -97,6 +97,7 @@ struct DesktopRootView: View {
                 }
         }
         .navigationTitle(client.phoneName.map { "PhoneVision — \($0)" } ?? "PhoneVision")
+        .navigationSubtitle(ProfileSubtitle.text(model.profiles))
         .toolbar {
             ToolbarItemGroup {
                 Button { client.takePhoto(destination: .desktop, burst: 1, timerSeconds: 0) } label: {
@@ -118,6 +119,7 @@ struct DesktopRootView: View {
                     Label("Webcam virtual", systemImage: model.vcam.enabled && model.vcam.connected ? "web.camera.fill" : "web.camera")
                 }
                 .tint(model.vcam.enabled && model.vcam.connected ? .green : nil)
+                ProfilesMenu(profiles: model.profiles)
                 MuteToolbarButton(sources: model.audioSources)
                 LiveToolbarButton(live: model.live) { tab = .live; showInspector = true }
                 Button { showInspector.toggle() } label: { Label("Controles", systemImage: "sidebar.right") }
@@ -126,6 +128,89 @@ struct DesktopRootView: View {
         .sheet(isPresented: Binding(get: { client.pinPrompt != nil }, set: { if !$0 { client.submitPin(nil) } })) {
             PinSheet(phone: client.pinPrompt ?? "") { client.submitPin($0) }
         }
+    }
+}
+
+/// "Perfil": switch between complete studio setups, create, rename, duplicate, delete.
+struct ProfilesMenu: View {
+    @ObservedObject var profiles: Profiles
+
+    var body: some View {
+        Menu {
+            // An inline picker: macOS marks the current profile with its own check mark.
+            Picker("Perfiles", selection: Binding(
+                get: { profiles.currentID },
+                set: { id in
+                    guard let p = profiles.profiles.first(where: { $0.id == id }) else { return }
+                    if let why = profiles.blockedReason { Self.inform(why) } else { profiles.switchTo(p) }
+                })) {
+                ForEach(profiles.profiles) { p in Text(p.name).tag(Optional(p.id)) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Button("Nuevo perfil (copia del actual)…") {
+                if let why = profiles.blockedReason { Self.inform(why); return }
+                if let n = Self.askName("Nuevo perfil", detail: "Empieza como copia de «\(profiles.current?.name ?? "")».", initial: "") {
+                    profiles.create(name: n, empty: false)
+                }
+            }
+            Button("Nuevo perfil vacío…") {
+                if let why = profiles.blockedReason { Self.inform(why); return }
+                if let n = Self.askName("Nuevo perfil vacío", detail: "Empieza con las escenas y ajustes predeterminados, sin imágenes ni textos.", initial: "") {
+                    profiles.create(name: n, empty: true)
+                }
+            }
+            if let c = profiles.current {
+                Button("Renombrar «\(c.name)»…") {
+                    if let n = Self.askName("Renombrar perfil", detail: "", initial: c.name) { profiles.rename(c, to: n) }
+                }
+                Button("Duplicar «\(c.name)»") { profiles.duplicate(c) }
+            }
+            if profiles.profiles.count > 1 {
+                Menu("Eliminar") {
+                    ForEach(profiles.profiles.filter { $0.id != profiles.currentID }) { p in
+                        Button(p.name) {
+                            if Self.confirm("¿Eliminar el perfil «\(p.name)»?", detail: "No se puede deshacer.") { profiles.delete(p) }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(profiles.current?.name ?? "Perfil", systemImage: "person.crop.rectangle.stack")
+        }
+        .help("Perfil: todo el estudio (escenas, imágenes, textos, audio, directo). Se guarda solo al cambiar.")
+    }
+
+    static func askName(_ title: String, detail: String, initial: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = initial
+        field.placeholderString = "Nombre (p. ej. Clase)"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Aceptar")
+        alert.addButton(withTitle: "Cancelar")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let n = field.stringValue.trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? nil : n
+    }
+
+    static func inform(_ text: String) {
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.runModal()
+    }
+
+    static func confirm(_ text: String, detail: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.informativeText = detail
+        alert.addButton(withTitle: "Eliminar")
+        alert.addButton(withTitle: "Cancelar")
+        alert.buttons.first?.hasDestructiveAction = true
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }
 
@@ -524,5 +609,11 @@ struct StatsOverlay: View {
         default: return "temperatura ?"
         }
     }
+}
+#endif
+
+#if os(macOS)
+enum ProfileSubtitle {
+    @MainActor static func text(_ p: Profiles) -> String { p.profiles.count > 1 ? "Perfil: \(p.current?.name ?? "")" : "" }
 }
 #endif

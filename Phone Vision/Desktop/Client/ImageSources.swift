@@ -130,6 +130,17 @@ final class ImageSources: ObservableObject {
 
     var selected: ImageOverlay? { items.first { $0.id == selectedID } }
 
+    /// Re-reads the saved images and texts (a profile was switched).
+    func reload() {
+        cache.removeAll()
+        thumbnails.removeAll()
+        selectedID = nil
+        items = d.data(forKey: "pv.images").flatMap { try? JSONDecoder().decode([ImageOverlay].self, from: $0) } ?? []
+    }
+
+    /// Picture files other profiles still use: removing an image here must not delete them.
+    var filesUsedElsewhere: () -> Set<String> = { [] }
+
     // MARK: Adding and removing
 
     /// Copies the files into PhoneVision's folder and puts each image in the middle.
@@ -184,7 +195,9 @@ final class ImageSources: ObservableObject {
         items.removeAll { $0.id == id }
         cache[id] = nil
         thumbnails[id] = nil
-        if !o.isText { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(o.file)) }
+        if !o.isText && !filesUsedElsewhere().contains(o.file) {
+            try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(o.file))
+        }
         if selectedID == id { selectedID = items.last?.id }
     }
 

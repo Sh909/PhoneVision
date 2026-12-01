@@ -233,6 +233,13 @@ final class ScreenSource: ObservableObject {
         settings = s
     }
 
+    /// Re-reads the saved capture settings and setups (a profile was switched). A running
+    /// capture follows the new settings.
+    func reload() {
+        settings = d.data(forKey: "pv.screen").flatMap { try? JSONDecoder().decode(ScreenCaptureSettings.self, from: $0) } ?? ScreenCaptureSettings()
+        presets = d.data(forKey: "pv.screen.presets").flatMap { try? JSONDecoder().decode([ScreenPreset].self, from: $0) } ?? []
+    }
+
     // MARK: Named setups
 
     /// Saves what is set now (capture and camera box) under a name; same name = replaced.

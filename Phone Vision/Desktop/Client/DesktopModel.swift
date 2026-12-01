@@ -23,6 +23,7 @@ final class DesktopModel: ObservableObject {
     let live = LiveController()
     let virtualMic = VirtualMicrophone()
     let hotkeys = Hotkeys()
+    let profiles = Profiles()
     let scenes = Scenes()
     let audioSources = AudioSources()
 
@@ -57,10 +58,25 @@ final class DesktopModel: ObservableObject {
         scenes.attach(client: client, macCameras: macCameras, screen: screenSource)
         audioSources.attach(client: client, screen: screenSource)
         virtualMic.attach(audioSources)
+        profiles.attach(self)
+        // Profile changes are rare: the window title shows the current one.
+        profiles.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         client.$mainSource.sink { [weak self] k in self?.background.macSourceActive = k == .mac }.store(in: &bag)
         background.onAuxRequest = { [weak self] r in self?.client.auxRequest = r }
         client.auxRequest = background.auxRequest
         wifi.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
+    }
+
+    /// A profile was switched: every part of the studio re-reads its settings.
+    func reloadStudio() {
+        scenes.reload()
+        client.reloadStudio()
+        screenSource.reload()
+        images.reload()
+        audioSources.reload()
+        background.reload()
+        assists.reload()
+        live.reload()
     }
 
     func start() {
