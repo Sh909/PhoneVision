@@ -372,6 +372,23 @@ clave), `LiveController.swift` (ajustes `pv.live`, clave en el llavero por servi
   de audio decodificados, cierre limpio, clave mala con mensaje claro. **Sin probar** contra
   YouTube/Twitch reales (hace falta la clave del usuario) ni RTMPS real.
 
+## Micrófono virtual (30/11)
+
+Dispositivo propio «PhoneVision Micrófono» (complemento de Core Audio en C, `AudioDriver/`):
+loopback 48 kHz estéreo; cada fotograma del anillo guarda su tiempo de muestra, así que quien
+lee oye silencio si no se escribió nada (sin ecos) y pueden leer varias apps a la vez. Solo se
+ofrece como entrada predeterminada.
+
+- Se compila y firma con el equipo en la fase «Build Virtual Microphone» (sin salida declarada:
+  en iOS Xcode creaba una carpeta `Resources` vacía que rompía la firma) y va en
+  `Contents/Resources/PhoneVisionMic.driver`.
+- App: `VirtualMicrophone` (instalar/desinstalar con contraseña de administrador vía
+  `do shell script … with administrator privileges` + reinicio de coreaudiod) y
+  `VirtualMicOutput` (la mezcla del `AudioMixer` → el dispositivo). Con el micrófono virtual
+  activo, el del iPhone también pasa por el mezclador. Tarjeta en la pestaña Audio.
+- `Tests/VirtualMic/run.sh` carga el complemento como coreaudiod sin instalarlo: 18 comprobaciones.
+- **Sin instalar ni probar con Zoom/FaceTime**: el usuario lo instalará desde la pestaña Audio.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -391,11 +408,12 @@ estudio en directo para iPhone + Mac:
 
 ### Pendiente (por orden sugerido)
 
-1. **Micrófono virtual** (en curso). Probar la emisión con YouTube/Twitch reales.
+1. Probar con el usuario: emisión a YouTube/Twitch reales e instalar el micrófono virtual.
+   **Filtros de audio del micrófono** (en curso).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: grabar y emitir a la vez con ajustes distintos, filtros de audio.
+4. Ideas tipo OBS siguientes: atajos de teclado globales, perfiles completos (todo el estudio).
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar

@@ -21,6 +21,7 @@ final class DesktopModel: ObservableObject {
     let screenSource = ScreenSource()
     let images = ImageSources()
     let live = LiveController()
+    let virtualMic = VirtualMicrophone()
     let scenes = Scenes()
     let audioSources = AudioSources()
 
@@ -54,6 +55,7 @@ final class DesktopModel: ObservableObject {
         live.client = client
         scenes.attach(client: client, macCameras: macCameras, screen: screenSource)
         audioSources.attach(client: client, screen: screenSource)
+        virtualMic.attach(audioSources)
         client.$mainSource.sink { [weak self] k in self?.background.macSourceActive = k == .mac }.store(in: &bag)
         background.onAuxRequest = { [weak self] r in self?.client.auxRequest = r }
         client.auxRequest = background.auxRequest

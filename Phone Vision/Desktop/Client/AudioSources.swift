@@ -22,6 +22,9 @@ final class AudioSources: ObservableObject {
     @Published var screenVolume: Float { didSet { d.set(screenVolume, forKey: "pv.audio.screenVolume"); updateMixer() } }
     /// The screen audio is going into the recordings now.
     @Published private(set) var screenAudioActive = false
+    /// The virtual microphone is on: there must be a mix even without screen audio (the
+    /// iPhone's microphone is then decoded and mixed too).
+    var virtualMicOn = false { didSet { if virtualMicOn != oldValue { updateMixer() } } }
 
     weak var client: PhoneClient?
     weak var screen: ScreenSource?
@@ -72,7 +75,7 @@ final class AudioSources: ObservableObject {
     private func updateMixer() {
         guard let client else { return }
         let screenOn = screen.map { $0.running && $0.settings.audio } == true
-        let phoneMix = source == .phone && screenOn && client.audio.active
+        let phoneMix = source == .phone && (screenOn || virtualMicOn) && client.audio.active
         // With the iPhone chosen but silent, the screen audio alone is not recorded either
         // (the recording follows the iPhone's audio switch).
         let appOn = screenOn && (source != .phone || phoneMix)

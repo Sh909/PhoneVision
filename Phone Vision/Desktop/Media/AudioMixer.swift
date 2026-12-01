@@ -31,6 +31,12 @@ final class AudioMixer: @unchecked Sendable {
 
     /// AAC packets (host clock), for the recorder.
     var onPacket: ((VideoPacket) -> Void)?
+    /// The mixed samples (48 kHz mono), for the virtual microphone.
+    var onMixedPCM: (([Float]) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return pcmHandler }
+        set { lock.lock(); pcmHandler = newValue; lock.unlock() }
+    }
+    private var pcmHandler: (([Float]) -> Void)?
 
     func configure(mic: Bool, app: Bool, micGain: Float, appGain: Float) {
         lock.lock()
@@ -94,7 +100,9 @@ final class AudioMixer: @unchecked Sendable {
             encoder = AudioEncoder { [weak self] p in self?.onPacket?(p) }
         }
         let enc = encoder
+        let pcmOut = pcmHandler
         lock.unlock()
+        pcmOut?(out)
         guard let enc, let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(out.count)) else { return }
         buf.frameLength = AVAudioFrameCount(out.count)
         out.withUnsafeBufferPointer { src in buf.floatChannelData![0].update(from: src.baseAddress!, count: out.count) }

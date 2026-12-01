@@ -547,12 +547,49 @@ struct AudioPanel: View {
                     ForEach(devices) { Text($0.name).tag(AudioOutputDevice?.some($0)) }
                 }
             }
-            Card(title: "Usarlo como micrófono") {
-                Text("Instala un dispositivo de audio virtual (por ejemplo BlackHole), elígelo aquí como salida y como micrófono en Zoom, Teams o FaceTime.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
+            VirtualMicCard(mic: DesktopModel.shared.virtualMic, sources: DesktopModel.shared.audioSources)
         }
         .onAppear { devices = AudioOutputDevice.all() }
+    }
+}
+#endif
+
+#if os(macOS)
+/// "Micrófono virtual": install PhoneVision's own audio device once, then send the recordings'
+/// audio to it so Zoom, FaceTime or Meet can pick it as their microphone.
+struct VirtualMicCard: View {
+    @ObservedObject var mic: VirtualMicrophone
+    @ObservedObject var sources: AudioSources
+
+    var body: some View {
+        Card(title: "Micrófono virtual") {
+            if mic.installed {
+                Toggle("Enviar el audio a «PhoneVision Micrófono»", isOn: $mic.enabled)
+                if mic.running {
+                    Text(sources.source == .none && !sources.screenAudioActive
+                         ? "No hay audio que enviar: elige el micrófono del iPhone o de la Mac arriba, o el audio de la pantalla."
+                         : "En Zoom, FaceTime o Meet elige «PhoneVision Micrófono» como micrófono. Lleva el mismo audio que las grabaciones (el micrófono elegido arriba y, si está activado, el de la pantalla).")
+                        .font(.caption).foregroundStyle(sources.source == .none && !sources.screenAudioActive ? Color.orange : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button("Desinstalar…") { mic.uninstall() }
+                    .buttonStyle(.borderless).font(.caption)
+                    .disabled(mic.busy)
+            } else {
+                Text("Crea un micrófono «PhoneVision Micrófono» que otras apps pueden usar. Se instala una sola vez: macOS pedirá tu contraseña de administrador y el sonido se cortará un segundo.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button {
+                    mic.install()
+                } label: {
+                    Label(mic.busy ? "Instalando…" : "Instalar micrófono virtual…", systemImage: "mic.badge.plus")
+                }
+                .disabled(mic.busy)
+            }
+            if let e = mic.error {
+                Text(e).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onAppear { mic.refresh() }
     }
 }
 #endif

@@ -54,6 +54,22 @@
             "ditto \"$SRC\" \"$DST/com.angelfernandez.phonevision.CameraExtension.systemextension\"",
             "",
           ],
+        }, {
+          "kind": "script",
+          "name": "Build Virtual Microphone",
+          "input-paths": [
+            "$(SRCROOT)/AudioDriver/PhoneVisionMic.c",
+            "$(SRCROOT)/AudioDriver/Info.plist",
+            "$(SRCROOT)/AudioDriver/build.sh",
+          ],
+          "shell": "/bin/sh",
+          "script": [
+            "# No declared output: on iOS Xcode would create an empty Resources folder in the app",
+            "# (it breaks the iOS signature). Only the Mac app gets the plug-in.",
+            "[ \"$PLATFORM_NAME\" = macosx ] || exit 0",
+            "\"$SRCROOT/AudioDriver/build.sh\" \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources\" \"${EXPANDED_CODE_SIGN_IDENTITY:--}\"",
+            "",
+          ],
         },
       ],
       "build-settings": {
