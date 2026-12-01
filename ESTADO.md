@@ -389,6 +389,19 @@ ofrece como entrada predeterminada.
 - `Tests/VirtualMic/run.sh` carga el complemento como coreaudiod sin instalarlo: 18 comprobaciones.
 - **Sin instalar ni probar con Zoom/FaceTime**: el usuario lo instalará desde la pestaña Audio.
 
+## Filtros del micrófono (30/11)
+
+`AudioFilterChain` (`Desktop/Media/AudioFilters.swift`) en el `AudioMixer`, sobre la entrada de
+micrófono (Mac o iPhone) antes de mezclar: ganancia → paso alto 80 Hz → puerta de ruido (umbral,
+histéresis 6 dB, mantener 150 ms, sin chasquidos) → compresor 4:1 (umbral) → limitador −1 dBFS.
+Ajustes `pv.audio.filters` (desactivados por defecto). Con filtros, el micrófono del iPhone pasa
+por el mezclador. Tarjeta en Audio con medidor (salida y reducción) y acceso al aislamiento de
+voz de macOS (`showSystemUserInterface(.microphoneModes)`).
+
+- `Tests/AudioFilters/run.sh`: 10 comprobaciones con señales sintéticas.
+- Probado con el micrófono real: la sala del usuario está a ~−47 dB; con la puerta a −37 dB las
+  pausas quedan en silencio total y la voz pasa entera.
+
 ## Para retomar
 
 Estado al cerrar el 30/11 (captura de pantalla tipo OBS, ver arriba): todo guardado en git (`main`, sin remoto). PhoneVision ya es un pequeño
@@ -409,11 +422,11 @@ estudio en directo para iPhone + Mac:
 ### Pendiente (por orden sugerido)
 
 1. Probar con el usuario: emisión a YouTube/Twitch reales e instalar el micrófono virtual.
-   **Filtros de audio del micrófono** (en curso).
+   **Atajos de teclado globales** (en curso).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: atajos de teclado globales, perfiles completos (todo el estudio).
+4. Ideas tipo OBS siguientes: perfiles completos (todo el estudio).
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar

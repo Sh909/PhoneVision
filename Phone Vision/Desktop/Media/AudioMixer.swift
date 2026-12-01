@@ -37,6 +37,21 @@ final class AudioMixer: @unchecked Sendable {
         set { lock.lock(); pcmHandler = newValue; lock.unlock() }
     }
     private var pcmHandler: (([Float]) -> Void)?
+    /// Microphone filters (used on the mixer queue only).
+    private let filters = AudioFilterChain(sampleRate: Double(AudioEncoder.sampleRate))
+    private var micLevel: Float = -160
+    private var micReduction: Float = 0
+
+    func setFilters(_ s: AudioFilterSettings) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            if s.enabled != self.filters.settings.enabled { self.filters.reset() }
+            self.filters.settings = s
+        }
+    }
+
+    /// Microphone level after the filters (dBFS) and the compressor/limiter reduction (dB).
+    var micMeter: (level: Float, reduction: Float) { lock.lock(); defer { lock.unlock() }; return (micLevel, micReduction) }
 
     func configure(mic: Bool, app: Bool, micGain: Float, appGain: Float) {
         lock.lock()
@@ -72,7 +87,11 @@ final class AudioMixer: @unchecked Sendable {
     // MARK: Mixing (mixer queue)
 
     private func mix(_ input: Input, _ pcm: AVAudioPCMBuffer, hostUs: Int64) {
-        guard let samples = mono(input, pcm) else { return }
+        guard var samples = mono(input, pcm) else { return }
+        if input == .mic {
+            samples = filters.process(samples)
+            lock.lock(); micLevel = filters.outputDb; micReduction = filters.reductionDb; lock.unlock()
+        }
         lock.lock()
         let enabled = input == .mic ? micOn : appOn
         guard enabled else { lock.unlock(); return }

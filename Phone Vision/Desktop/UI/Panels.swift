@@ -1,6 +1,8 @@
 #if os(macOS)
 import SwiftUI
 import AppKit
+import AVFoundation
+import Combine
 
 /// Rounded group with a title, like the grouped lists of the other PhoneVision apps.
 struct Card<Content: View>: View {
@@ -532,6 +534,7 @@ struct AudioPanel: View {
         let a = client.audio
         VStack(alignment: .leading, spacing: 0) {
             AudioSourceCard(sources: DesktopModel.shared.audioSources)
+            AudioFiltersCard(sources: DesktopModel.shared.audioSources)
             Card(title: "Micrófono del iPhone") {
                 if a.active {
                     Text("Activo · AAC \(a.sampleRate / 1000) kHz · \(a.channels == 1 ? "mono" : "estéreo")")
@@ -590,6 +593,79 @@ struct VirtualMicCard: View {
             }
         }
         .onAppear { mic.refresh() }
+    }
+}
+#endif
+
+#if os(macOS)
+
+/// "Filtros del micrófono": gain, rumble filter, noise gate, compressor and limiter on the
+/// chosen microphone (recordings, live stream and virtual microphone), plus macOS's own voice
+/// isolation.
+struct AudioFiltersCard: View {
+    @ObservedObject var sources: AudioSources
+    @State private var micMode = AVCaptureDevice.activeMicrophoneMode
+
+    var body: some View {
+        Card(title: "Filtros del micrófono") {
+            Toggle("Activar filtros", isOn: bind(\.enabled))
+            if sources.filters.enabled {
+                TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                    let m = sources.mixer.micMeter
+                    VStack(alignment: .leading, spacing: 4) {
+                        LevelBar(db: m.level)
+                        Text(String(format: "Salida %@ · reducción %.0f dB", m.level > -100 ? String(format: "%.0f dB", m.level) : "silencio", m.reduction))
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+                LabeledSlider(title: "Ganancia", value: Binding(get: { Float(sources.filters.gainDb) }, set: { sources.filters.gainDb = Double($0.rounded()) }),
+                              range: (-12)...24) { String(format: "%+.0f dB", $0) }
+                Toggle("Quitar graves (golpes, aire acondicionado)", isOn: bind(\.highPass))
+                Toggle("Puerta de ruido (silencio cuando no hablas)", isOn: bind(\.gate))
+                if sources.filters.gate {
+                    LabeledSlider(title: "Umbral de la puerta", value: Binding(get: { Float(sources.filters.gateThresholdDb) }, set: { sources.filters.gateThresholdDb = Double($0.rounded()) }),
+                                  range: (-80)...(-20)) { String(format: "%.0f dB", $0) }
+                }
+                Toggle("Compresor (iguala voz fuerte y suave)", isOn: bind(\.compressor))
+                if sources.filters.compressor {
+                    LabeledSlider(title: "Umbral del compresor", value: Binding(get: { Float(sources.filters.compressorThresholdDb) }, set: { sources.filters.compressorThresholdDb = Double($0.rounded()) }),
+                                  range: (-40)...(-5)) { String(format: "%.0f dB", $0) }
+                }
+                Toggle("Limitador (evita que sature)", isOn: bind(\.limiter))
+                Text(sources.source == .none ? "Elige el micrófono del iPhone o de la Mac arriba para usar los filtros."
+                     : "Se aplican a las grabaciones, la emisión en directo y el micrófono virtual. Si la puerta corta el principio de las palabras, baja su umbral.")
+                    .font(.caption).foregroundStyle(sources.source == .none ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if sources.source == .mac {
+                Divider()
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Aislamiento de voz de macOS")
+                        Text("Modo actual: \(modeName)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Cambiar…") { AVCaptureDevice.showSystemUserInterface(.microphoneModes) }
+                }
+                Text("macOS no deja a las apps activarlo por sí mismas; se elige en su panel mientras el micrófono está en uso.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
+            micMode = AVCaptureDevice.activeMicrophoneMode
+        }
+    }
+
+    private var modeName: String {
+        switch micMode {
+        case .voiceIsolation: return "aislamiento de voz"
+        case .wideSpectrum: return "espectro amplio"
+        default: return "estándar"
+        }
+    }
+
+    private func bind(_ key: WritableKeyPath<AudioFilterSettings, Bool>) -> Binding<Bool> {
+        Binding(get: { sources.filters[keyPath: key] }, set: { sources.filters[keyPath: key] = $0 })
     }
 }
 #endif

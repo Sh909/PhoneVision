@@ -22,6 +22,16 @@ final class AudioSources: ObservableObject {
     @Published var screenVolume: Float { didSet { d.set(screenVolume, forKey: "pv.audio.screenVolume"); updateMixer() } }
     /// The screen audio is going into the recordings now.
     @Published private(set) var screenAudioActive = false
+    /// Microphone filters (gain, high-pass, gate, compressor, limiter).
+    @Published var filters: AudioFilterSettings {
+        didSet {
+            guard filters != oldValue else { return }
+            d.set(try? JSONEncoder().encode(filters), forKey: "pv.audio.filters")
+            mixer.setFilters(filters)
+            if filters.enabled != oldValue.enabled { updateMixer() }
+        }
+    }
+
     /// The virtual microphone is on: there must be a mix even without screen audio (the
     /// iPhone's microphone is then decoded and mixed too).
     var virtualMicOn = false { didSet { if virtualMicOn != oldValue { updateMixer() } } }
@@ -41,6 +51,7 @@ final class AudioSources: ObservableObject {
         source = AudioSourceKind(rawValue: d.string(forKey: "pv.audio.source") ?? "") ?? .phone
         micID = d.string(forKey: "pv.audio.mic")
         screenVolume = d.object(forKey: "pv.audio.screenVolume") as? Float ?? 1
+        filters = d.data(forKey: "pv.audio.filters").flatMap { try? JSONDecoder().decode(AudioFilterSettings.self, from: $0) } ?? AudioFilterSettings()
         devices = MacMicDevice.all()
         let center = NotificationCenter.default
         Publishers.Merge(center.publisher(for: AVCaptureDevice.wasConnectedNotification),
@@ -55,6 +66,7 @@ final class AudioSources: ObservableObject {
         self.screen = screen
         let pipeline = client.pipeline
         let mixer = mixer
+        mixer.setFilters(filters)
         mixer.onPacket = { pipeline.macAudio($0) }
         capture.onPCM = { sb, us in mixer.push(.mic, sb, hostUs: us) }
         screen.capture.onAudio = { sb, us in mixer.push(.app, sb, hostUs: us) }
@@ -75,7 +87,9 @@ final class AudioSources: ObservableObject {
     private func updateMixer() {
         guard let client else { return }
         let screenOn = screen.map { $0.running && $0.settings.audio } == true
-        let phoneMix = source == .phone && (screenOn || virtualMicOn) && client.audio.active
+        // The iPhone's microphone goes through the mixer when something needs it there (screen
+        // audio, the virtual microphone, the filters); otherwise its AAC is recorded as it is.
+        let phoneMix = source == .phone && (screenOn || virtualMicOn || filters.enabled) && client.audio.active
         // With the iPhone chosen but silent, the screen audio alone is not recorded either
         // (the recording follows the iPhone's audio switch).
         let appOn = screenOn && (source != .phone || phoneMix)
