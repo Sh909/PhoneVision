@@ -489,6 +489,9 @@ final class ScreenSource: ObservableObject {
             }
             // The display where most of the app is (its largest window), else the main one.
             let appWindows = c.windows.filter { $0.owningApplication?.processID == app.processID && $0.windowLayer == 0 }
+            guard !appWindows.isEmpty else {
+                throw TransportError("«\(app.applicationName)» no tiene ventanas abiertas: abre una o elige otra aplicación")
+            }
             let biggest = appWindows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
             let disp = biggest.flatMap { w in
                 c.displays.max(by: { $0.frame.intersection(w.frame).width * $0.frame.intersection(w.frame).height

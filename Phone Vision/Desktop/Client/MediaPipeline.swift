@@ -54,6 +54,9 @@ final class MediaPipeline: @unchecked Sendable {
     private var overlayKind: SourceKind?
     private var audioSourceValue: AudioSourceKind = .phone
     private var macAudioOnValue = false
+    private var phoneMixerRef: AudioMixer?
+    private var phoneDecoder: AACDecoder?
+    private var phoneAudioFormatValue: (rate: Int, channels: Int)?
     private var pipSettings = PipSettings()
     private var canvasSettings = CanvasSettings()
     /// Latest frame of the second source (picture in picture), with its rotation and arrival time.
@@ -148,6 +151,19 @@ final class MediaPipeline: @unchecked Sendable {
     var macAudioOn: Bool {
         get { lock.lock(); defer { lock.unlock() }; return macAudioOnValue }
         set { lock.lock(); macAudioOnValue = newValue; lock.unlock() }
+    }
+
+    /// The iPhone microphone's format (from its AudioStarted).
+    var phoneAudioFormat: (rate: Int, channels: Int)? {
+        get { lock.lock(); defer { lock.unlock() }; return phoneAudioFormatValue }
+        set { lock.lock(); phoneAudioFormatValue = newValue; phoneDecoder = nil; lock.unlock() }
+    }
+
+    /// When set, the iPhone's microphone is decoded and mixed (with the screen audio) instead
+    /// of going into the recording as it is.
+    var phoneMixer: AudioMixer? {
+        get { lock.lock(); defer { lock.unlock() }; return phoneMixerRef }
+        set { lock.lock(); phoneMixerRef = newValue; lock.unlock() }
     }
 
     /// One AAC frame of the Mac's mixed audio (this Mac's clock).
@@ -291,7 +307,21 @@ final class MediaPipeline: @unchecked Sendable {
         if let local = clock.remoteToLocal(p.captureTimeUs) { audioLatency.record(Double(now - local) / 1000) }
         let player = audioPlayerRef
         let fromPhone = audioSourceValue == .phone
+        let mixer = phoneMixerRef
+        if mixer != nil && phoneDecoder == nil, let f = phoneAudioFormatValue {
+            phoneDecoder = try? AACDecoder(sampleRate: f.rate, channels: f.channels)
+        }
+        let decoder = phoneDecoder
+        let localTime = clock.remoteToLocal(p.captureTimeUs)
         lock.unlock()
+        // Mixed with the screen audio: decoded, on this Mac's clock; the mix is what is recorded.
+        if fromPhone, let mixer {
+            if let decoder, let localTime, let pcm = decoder.decode(p.data) {
+                mixer.push(.mic, pcm, hostUs: localTime)
+            }
+            player?.play(p.data)
+            return
+        }
         // Another audio source is chosen: the iPhone's is neither recorded nor played.
         guard fromPhone else { return }
         if let rec = recorder {

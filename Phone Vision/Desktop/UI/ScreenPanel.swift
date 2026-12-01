@@ -242,7 +242,7 @@ struct ScreenPanel: View {
                     }
                 }
                 Text(audioNote)
-                    .font(.caption).foregroundStyle(audio.source == .phone ? Color.orange : Color.secondary)
+                    .font(.caption).foregroundStyle(audio.source == .phone && !audio.screenAudioActive ? Color.orange : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -252,7 +252,10 @@ struct ScreenPanel: View {
         switch audio.source {
         case .mac: return "Se mezcla con el micrófono de la Mac en las grabaciones. PhoneVision no se captura a sí misma."
         case .none: return "Las grabaciones llevarán solo el audio de la pantalla."
-        case .phone: return "El audio de las grabaciones es ahora el micrófono del iPhone, que todavía no se mezcla con el de la pantalla. Elige «Mac» o «Ninguno» en la pestaña Audio para grabarlo."
+        case .phone:
+            return audio.screenAudioActive
+                ? "Se mezcla con el micrófono del iPhone en las grabaciones."
+                : "Se mezclará con el micrófono del iPhone cuando el iPhone envíe audio (actívalo en la pestaña Audio)."
         }
     }
 

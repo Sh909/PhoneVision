@@ -303,8 +303,10 @@ solo **Pantalla**, luego vendrán «Imagen», etc.). Todo probado en la Mac salv
 - **Presentador recortado** (`PersonCutout`, Vision en la Mac): solo la persona, sin fondo, apoyada
   en el borde inferior; 30 fps.
 - **Audio de la pantalla** (`AudioMixer`): la app o el sistema, mezclado con el micrófono de la Mac
-  (que ahora entrega PCM al mezclador) o solo con la fuente «Ninguno». No se mezcla aún con el
-  micrófono del iPhone (llega en AAC). Probado: grabación con la voz de `say`.
+  (que ahora entrega PCM al mezclador), con el del iPhone (se decodifica con `AACDecoder` y pasa al
+  reloj de la Mac; sin audio de pantalla el del iPhone se graba tal cual, como antes) o solo con
+  la fuente «Ninguno». Probado: voz de `say` + pitido del simulador (2 de 3 grabaciones bien; la
+  primera, justo al arrancar el simulador, solo tenía el iPhone y no se repitió).
 - **Zona y zoom** (`ScreenCropEditor`, `sourceRect`): solo esa zona a resolución real, zoom 1–4×;
   región, fps y cursor se reconfiguran sin volver a listar ventanas.
 - **Resaltar clics** (`showMouseClicks`) y **configuraciones con nombre** (`pv.screen.presets`).
@@ -312,8 +314,10 @@ solo **Pantalla**, luego vendrán «Imagen», etc.). Todo probado en la Mac salv
   nuevo no borra lo guardado).
 - Diagnóstico: `PHONEVISION_SCREEN=1` empieza la captura guardada; `PHONEVISION_NO_AUTOCONNECT=1`
   deja el iPhone en paz (segunda instancia para pruebas).
-- **Sin probar:** el iPhone en el recuadro, la webcam virtual con la pantalla, el modo «Aplicación»
-  en marcha y el aspecto de los clics resaltados.
+- **Probado el 30/11 por la tarde:** iPhone 15 por cable (1080p60) en el recuadro con la escena
+  «Pantalla + iPhone»; webcam virtual (desde /Applications) con pantalla + iPhone a 30 fps estables
+  (`vcprobe`); modo «Aplicación» (VS Code; si la app no tiene ventanas, avisa en vez de mostrar
+  negro); anillo de los clics resaltados.
 
 ## Para retomar
 
@@ -333,13 +337,11 @@ estudio en directo para iPhone + Mac:
 
 ### Pendiente (por orden sugerido)
 
-1. Probar lo pendiente de la captura de pantalla (iPhone en el recuadro, webcam virtual con la
-   pantalla, modo «Aplicación», clics) y mezclar el audio de la pantalla con el micrófono del iPhone.
+1. Fuente **Imagen** en la segunda barra (en curso, ver abajo cuando exista).
 2. **Sincronía labial** con el micrófono de la Mac: grabar 15 s con 3 palmadas fuertes cerca del
    MacBook y analizar con `Tests/Media/run.sh sync <archivo>`.
 3. Probar en **Zoom** (no está instalado) y la webcam virtual a 720p.
-4. Ideas tipo OBS siguientes: fuente **Imagen** en la segunda barra (mostrar y mover imágenes),
-   texto, emitir en directo (RTMP a YouTube/Twitch), micrófono virtual para videollamadas.
+4. Ideas tipo OBS siguientes: texto, emitir en directo (RTMP a YouTube/Twitch), micrófono virtual para videollamadas.
 5. Menores: probar micrófonos y webcams USB; profundidad en 4K; Wi-Fi con la máscara del iPhone.
 
 ### Cómo probar

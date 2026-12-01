@@ -742,6 +742,10 @@ final class PhoneClient: ObservableObject {
         // Audio track from the chosen source (re-encoded recordings convert the iPhone's clock).
         let spec: AudioTrackSpec?
         switch audioSource {
+        case .phone where pipeline.phoneMixer != nil:
+            // The iPhone's microphone mixed with the screen audio (the mixer's AAC).
+            spec = AudioTrackSpec(config: AudioSpecificConfig.make(sampleRate: AudioEncoder.sampleRate, channels: AudioEncoder.channels),
+                                  sampleRate: AudioEncoder.sampleRate, channels: AudioEncoder.channels)
         case .phone:
             spec = audio.active ? AudioTrackSpec(config: audio.config, sampleRate: audio.sampleRate, channels: audio.channels) : nil
         case .mac, .none:
@@ -800,6 +804,7 @@ final class PhoneClient: ObservableObject {
         audio.sampleRate = a.sampleRate
         audio.channels = a.channels
         audio.config = a.config
+        pipeline.phoneAudioFormat = (a.sampleRate, a.channels)
         audio.error = nil
         restartAudio()
     }

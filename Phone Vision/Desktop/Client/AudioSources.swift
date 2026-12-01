@@ -55,7 +55,8 @@ final class AudioSources: ObservableObject {
         mixer.onPacket = { pipeline.macAudio($0) }
         capture.onPCM = { sb, us in mixer.push(.mic, sb, hostUs: us) }
         screen.capture.onAudio = { sb, us in mixer.push(.app, sb, hostUs: us) }
-        Publishers.Merge(screen.$running.map { _ in () }, screen.$settings.map { _ in () })
+        Publishers.Merge3(screen.$running.map { _ in () }, screen.$settings.map { _ in () },
+                          client.$audio.map(\.active).removeDuplicates().map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateMixer() }
             .store(in: &bag)
@@ -65,15 +66,21 @@ final class AudioSources: ObservableObject {
     /// Screen audio level (dBFS), for the meter.
     var screenLevel: Float { mixer.appLevelDb }
 
-    /// Feeds the mixer what is on: the Mac microphone (source "Mac") and the screen audio
-    /// (captured, and the source is not the iPhone's microphone, which is not mixed).
+    /// Feeds the mixer what is on: the microphone (the Mac's, or the iPhone's while it sends
+    /// audio) and the screen audio. Without screen audio the iPhone's microphone is recorded
+    /// as it arrives (no re-encoding), as before.
     private func updateMixer() {
         guard let client else { return }
-        let screenOn = screen.map { $0.running && $0.settings.audio } == true && source != .phone
-        mixer.configure(mic: source == .mac && running, app: screenOn, micGain: 1, appGain: screenVolume)
-        client.pipeline.macAudioOn = (source == .mac && running) || screenOn
-        client.macMicRunning = (source == .mac && running) || screenOn
-        if screenAudioActive != screenOn { screenAudioActive = screenOn }
+        let screenOn = screen.map { $0.running && $0.settings.audio } == true
+        let phoneMix = source == .phone && screenOn && client.audio.active
+        // With the iPhone chosen but silent, the screen audio alone is not recorded either
+        // (the recording follows the iPhone's audio switch).
+        let appOn = screenOn && (source != .phone || phoneMix)
+        mixer.configure(mic: (source == .mac && running) || phoneMix, app: appOn, micGain: 1, appGain: screenVolume)
+        client.pipeline.phoneMixer = phoneMix ? mixer : nil
+        client.pipeline.macAudioOn = (source == .mac && running) || appOn
+        client.macMicRunning = (source == .mac && running) || appOn
+        if screenAudioActive != appOn { screenAudioActive = appOn }
     }
 
     /// The microphone in use: the chosen one if it is connected, else the first.

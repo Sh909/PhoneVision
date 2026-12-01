@@ -2,13 +2,14 @@
 import Foundation
 import AVFoundation
 
-/// Mixes the Mac's own audio for the recordings: a microphone and the screen's audio (an app
-/// or the whole system, from ScreenCaptureKit), at 48 kHz mono, then encodes it to AAC.
+/// Mixes the recordings' audio: a microphone (the Mac's or the iPhone's) and the screen's audio
+/// (an app or the whole system, from ScreenCaptureKit), at 48 kHz mono, then encodes it to AAC.
 ///
-/// The microphone drives the output when it is on (it never stops); otherwise the screen
-/// audio does. The other input is buffered and added sample by sample; if it runs ahead
-/// (its clock drifts) the excess is dropped, if it runs dry silence is used.
+/// A microphone drives the output when it is on (it never stops); otherwise the screen audio
+/// does. The other input is buffered and added sample by sample; if it runs ahead (its clock
+/// drifts) the excess is dropped, if it runs dry silence is used.
 final class AudioMixer: @unchecked Sendable {
+    /// `mic`: a microphone (the Mac's, or the iPhone's decoded and moved to this Mac's clock).
     enum Input { case mic, app }
 
     private let queue = DispatchQueue(label: "pv-audio-mixer", qos: .userInitiated)
@@ -33,7 +34,10 @@ final class AudioMixer: @unchecked Sendable {
 
     func configure(mic: Bool, app: Bool, micGain: Float, appGain: Float) {
         lock.lock()
-        if mic != micOn || app != appOn { micFifo.removeAll(); appFifo.removeAll() }
+        if mic != micOn || app != appOn {
+            micFifo.removeAll(); appFifo.removeAll()
+            Log.info("Audio mix: microphone \(mic ? "on" : "off"), screen \(app ? "on" : "off")")
+        }
         if !mic && !app { encoder = nil }
         micOn = mic
         appOn = app
@@ -48,13 +52,21 @@ final class AudioMixer: @unchecked Sendable {
     var isProducing: Bool { lock.lock(); defer { lock.unlock() }; return micOn || appOn }
 
     func push(_ input: Input, _ sb: CMSampleBuffer, hostUs: Int64) {
-        queue.async { [weak self] in self?.mix(input, sb, hostUs: hostUs) }
+        queue.async { [weak self] in
+            guard let self, let pcm = Self.pcm(sb) else { return }
+            self.mix(input, pcm, hostUs: hostUs)
+        }
+    }
+
+    /// Already decoded PCM (the iPhone's microphone).
+    func push(_ input: Input, _ pcm: AVAudioPCMBuffer, hostUs: Int64) {
+        queue.async { [weak self] in self?.mix(input, pcm, hostUs: hostUs) }
     }
 
     // MARK: Mixing (mixer queue)
 
-    private func mix(_ input: Input, _ sb: CMSampleBuffer, hostUs: Int64) {
-        guard let samples = mono(input, sb) else { return }
+    private func mix(_ input: Input, _ pcm: AVAudioPCMBuffer, hostUs: Int64) {
+        guard let samples = mono(input, pcm) else { return }
         lock.lock()
         let enabled = input == .mic ? micOn : appOn
         guard enabled else { lock.unlock(); return }
@@ -94,8 +106,7 @@ final class AudioMixer: @unchecked Sendable {
         if fifo.count > Self.maxBacklog { fifo.removeFirst(fifo.count - Self.keepBacklog) }
     }
 
-    /// The buffer as 48 kHz mono float samples.
-    private func mono(_ input: Input, _ sb: CMSampleBuffer) -> [Float]? {
+    private static func pcm(_ sb: CMSampleBuffer) -> AVAudioPCMBuffer? {
         guard let fd = CMSampleBufferGetFormatDescription(sb),
               let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(fd) else { return nil }
         var asbd = asbdPtr.pointee
@@ -104,6 +115,14 @@ final class AudioMixer: @unchecked Sendable {
               let pcm = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: frames) else { return nil }
         pcm.frameLength = frames
         guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sb, at: 0, frameCount: Int32(frames), into: pcm.mutableAudioBufferList) == noErr else { return nil }
+        return pcm
+    }
+
+    /// The buffer as 48 kHz mono float samples.
+    private func mono(_ input: Input, _ pcm: AVAudioPCMBuffer) -> [Float]? {
+        let inFormat = pcm.format
+        let frames = pcm.frameLength
+        guard frames > 0 else { return nil }
         var conv = converters[input]
         if conv == nil || conv!.0 != inFormat {
             guard let c = AVAudioConverter(from: inFormat, to: format) else { return nil }
