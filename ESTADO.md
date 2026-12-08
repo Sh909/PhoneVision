@@ -566,6 +566,10 @@ Tests/Media/run.sh audioprobe|sync|vidcheck|fdiff <archivo.mp4>
 # Mac con webcam virtual: compilar y copiar a /Applications (macOS solo usa extensiones desde ahí)
 ```
 
+- **Antes de instalar en /Applications:** compilar Release en una carpeta nueva (`-derivedDataPath`) y
+  comprobar `codesign --verify --deep --strict`. Al recompilar sin cambios, la fase del micrófono
+  virtual lo rehace y Xcode no vuelve a firmar la app: la firma queda rota (pasó el 8/12).
+
 - **Simulador** (sin tocar la cámara real): abre la app en el «iPhone 17» del simulador y en la Mac
   `PHONEVISION_CONNECT_TCP=127.0.0.1:47800`; `-PV_DIAG_ROTATION 90` simula el iPhone en vertical.
   Ojo: el simulador comparte reloj con la Mac, así que no sirve para probar relojes (usa el iPhone).
