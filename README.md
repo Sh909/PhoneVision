@@ -58,6 +58,7 @@ Tests/AudioFilters/run.sh   # filtros del micrófono con señales sintéticas
 Tests/Mixer/run.sh          # mezclador de audio real con dos tonos
 Tests/VirtualMic/run.sh     # carga el micrófono virtual como coreaudiod, sin instalarlo
 Tests/Chroma/run.sh         # llave de croma con una imagen sintética
+Tests/Frames/run.sh         # Mac más lenta que la cámara: sin cortes ni saltos
 Tests/Gif/run.sh            # GIF y PNG animados de la pestaña Imagen
 Tests/Live/run.sh           # servidor RTMP de prueba: hace de YouTube y decodifica lo que recibe
 Tests/UI/run.sh             # arrastra los sliders de la app de Mac con el ratón y mide saltos

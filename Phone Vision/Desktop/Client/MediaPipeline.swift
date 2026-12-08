@@ -39,6 +39,13 @@ final class MediaPipeline: @unchecked Sendable {
     private let decodeDispatch = DispatchQueue(label: "pv-decoder", qos: .userInteractive)
     private var decodeQueue: VideoSendQueue?
     private var decoder: VideoDecoder?
+    /// Effects, composition and outputs of the iPhone's picture, off the decoder: every packet
+    /// must be decoded (later ones need it), but only the newest picture has to be drawn.
+    private lazy var phoneRender = LatestFrame<(CVPixelBuffer, Int64)>(label: "pv-render") { [weak self] f in
+        guard let self else { return }
+        self.lock.lock(); let live = self.stream != nil; self.lock.unlock()
+        if live { self.display(f.0, captureUs: f.1, source: .phone) }   // not after the stream ended
+    }
     private var stream: StreamStarted?
     private var recorderRef: StreamRecorder?
     private var audioPlayerRef: AudioPlayer?
@@ -275,6 +282,7 @@ final class MediaPipeline: @unchecked Sendable {
         decodeDispatch.async { [weak self] in
             self?.decoder?.invalidate()
             self?.decoder = nil
+            self?.phoneRender.clear()
         }
         setAudioPlayer(nil)
         flushPhonePicture()
@@ -401,7 +409,8 @@ final class MediaPipeline: @unchecked Sendable {
         if decoder?.codec != s.codec {
             decoder?.invalidate()
             let d = VideoDecoder(codec: s.codec)
-            d.onFrame = { [weak self] pb, capture in self?.display(pb, captureUs: capture, source: .phone) }
+            let render = phoneRender
+            d.onFrame = { pb, capture in render.offer((pb, capture)) }
             decoder = d
             lock.lock(); decoderDescription = d.description; lock.unlock()
         }

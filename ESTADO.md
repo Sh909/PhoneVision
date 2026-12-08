@@ -3,7 +3,7 @@
 **Alcance (25/11): solo ecosistema Apple, iPhone ↔ Mac.** Se quitaron el soporte de Android
 (adb), las referencias al PC y las pruebas contra Kotlin; la app de iOS es solo para iPhone.
 
-Última actualización: **1 de diciembre de 2026**. Contexto general: [`README.md`](README.md).
+Última actualización: **8 de diciembre de 2026**. Contexto general: [`README.md`](README.md).
 
 ## Resumen
 
@@ -497,10 +497,28 @@ gris perla, lente oscura con anillo gris azulado, iris azul y pupila roja de «g
 Capas SVG en `Assets/` (`lente`, `iris`, `pupila`, `brillo`); se edita con Icon Composer o a mano.
 Se probaron también el «Visor» (esquinas + punto rojo), la «V» de luz y el monograma «PV».
 
+## Arreglado: la imagen del iPhone se cortaba y daba saltos (8/12)
+
+Síntoma (iPhone 15 por cable, 1080p60 a 50 Mbps, desenfoque «Equilibrada» en la Mac): 60 fps
+recibidos, 32 mostrados, 3372 descartados, 201 ms. **Causa:** el decodificador esperaba a los efectos
+de cada fotograma (más de los 16,7 ms disponibles); al llenarse la cola (15 paquetes) se vaciaba
+entera y se esperaba a la siguiente clave.
+
+**Arreglo:** `LatestFrame` (`Desktop/Media`) separa decodificar de dibujar: se decodifica todo y los
+efectos, en la cola `pv-render`, toman siempre el fotograma más reciente.
+
+- `Tests/Frames/run.sh`: 8 comprobaciones. Con el simulador a 1080p60 y el mismo desenfoque, ~40 s:
+  1344 descartados y ~380 ms antes; 0 y ~290 ms ahora (con otra PhoneVision abierta a la vez).
+- **Falta probarlo con el iPhone real.** El desenfoque «Equilibrada» sigue sin llegar a 60 fps.
+- Sin explicar: un «Heartbeat timeout» el 8/12 a las 18:24 (una sola vez), y un cierre de la app de
+  la Mac el 2/12 dentro de SwiftUI (`OutlineListCoordinator`, hilo principal).
+- Para comparar versiones sin tocar los ajustes: copiar la app, cambiar `CFBundleIdentifier`, firmar
+  con `codesign -f -s -` e importar los ajustes en ese dominio (con `pv.vcam.enabled` apagado).
+
 ## Para retomar
 
-Estado al cerrar el 1/12: todo guardado en git (`main`, sin remoto) y la versión Release
-instalada en /Applications y en el iPhone 15. PhoneVision ya es un pequeño estudio en directo para
+Estado al cerrar el 8/12: todo guardado en git (`main`, sin remoto). App de la Mac: ver el arreglo
+del 8/12 arriba; en el iPhone 15, la versión del 1/12. PhoneVision ya es un pequeño estudio en directo para
 iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,
@@ -539,6 +557,7 @@ Tests/AudioFilters/run.sh                   # filtros del micrófono
 Tests/Mixer/run.sh                          # mezclador de audio
 Tests/VirtualMic/run.sh                     # micrófono virtual sin instalarlo
 Tests/Chroma/run.sh                         # llave de croma
+Tests/Frames/run.sh                         # Mac más lenta que la cámara: sin cortes
 Tests/Gif/run.sh                            # GIF animados de la pestaña Imagen
 Tests/Live/run.sh [puerto] [clave] [salida] [segundos]   # servidor RTMP de prueba
 Tests/UI/run.sh                             # arrastra los sliders de la pestaña visible (PVUI_PID=<pid>)
