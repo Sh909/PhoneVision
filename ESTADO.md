@@ -595,7 +595,7 @@ Tras un análisis de la interfaz (maqueta aprobada por el usuario):
 ## Para retomar
 
 Estado al cerrar el 10/12: todo guardado en git (`main`, sin remoto). App de la Mac: la del 10/12 con idiomas y guía en
-/Applications (Release); en el iPhone 15, la de la interfaz reorganizada (Release, 10/12; sin los idiomas aún). PhoneVision ya es un pequeño estudio en directo para
+/Applications (Release); en el iPhone 15, la misma versión con idiomas (Release, 10/12; falta probarla con la cámara real). PhoneVision ya es un pequeño estudio en directo para
 iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,
