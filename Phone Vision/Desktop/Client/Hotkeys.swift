@@ -249,7 +249,7 @@ final class Hotkeys: ObservableObject {
                     m.live.start()
                     notice = "Conectando la emisión…"; symbol = "antenna.radiowaves.left.and.right"
                 } else {
-                    notice = "Falta la clave de emisión (pestaña Directo)"; symbol = "exclamationmark.triangle"
+                    notice = "Falta la clave de emisión (Salidas › Directo)"; symbol = "exclamationmark.triangle"
                 }
             case .mute:
                 m.audioSources.micMuted.toggle()
@@ -261,7 +261,7 @@ final class Hotkeys: ObservableObject {
                 notice = m.vcam.enabled ? "Webcam virtual encendida" : "Webcam virtual apagada"
                 symbol = m.vcam.enabled ? "web.camera.fill" : "web.camera"
             case .replay:
-                guard m.replay.enabled else { hud.show("Activa la repetición instantánea (pestaña Capturar)", symbol: "gobackward"); return }
+                guard m.replay.enabled else { hud.show("Activa la repetición instantánea (Salidas)", symbol: "gobackward"); return }
                 hud.show("Guardando repetición…", symbol: "gobackward")
                 Task { @MainActor in
                     let text = await m.replay.save()

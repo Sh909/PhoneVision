@@ -706,6 +706,14 @@ final class PhoneClient: ObservableObject {
         send(.startStream(StartStream(config: c)))
     }
 
+    /// The iPhone's microphone on or off (the stream restarts briefly on the phone).
+    func setPhoneAudio(_ on: Bool) {
+        guard on != config.audio else { return }
+        var c = config
+        c.audio = on
+        updateConfig(c)
+    }
+
     func selectCamera(_ id: String) {
         // Only a real change restarts the phone camera (SwiftUI may call pickers' setters on appear).
         guard id != camera.capabilities?.activeCameraId else { return }

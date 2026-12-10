@@ -22,6 +22,7 @@ struct PhoneState: Equatable {
     var encoderFps: Double = 0
     var bitrateBps: Int64 = 0
     var droppedFrames: Int64 = 0
+    var audioOn = false
     var pairing: PairingPrompt?
     var lastError: String?
     var notice: String?
@@ -209,6 +210,7 @@ final class PhoneServer: ObservableObject {
                 self.state.peerName = nil
                 self.state.peerTransport = nil
                 self.state.stream = nil
+                self.state.audioOn = false
                 UIApplication.shared.isIdleTimerDisabled = false
             }
         }
@@ -221,6 +223,7 @@ final class PhoneServer: ObservableObject {
             }
         }
         s.onNotice = { [weak self] text in Task { @MainActor [weak self] in self?.state.notice = text } }
+        s.onAudio = { [weak self] on in Task { @MainActor [weak self] in self?.state.audioOn = on } }
         session = s
         state.peerName = s.peerName
         state.peerTransport = s.transport

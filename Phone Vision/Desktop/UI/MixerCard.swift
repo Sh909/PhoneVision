@@ -16,7 +16,7 @@ struct MixerCard: View {
                           note: sources.source == .none ? "Sin micrófono: elige uno abajo" : nil)
                     strip(name: "Audio de la pantalla", symbol: sources.screenMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                           reading: m.app, volume: $sources.screenVolume, muted: $sources.screenMuted,
-                          note: sources.screenAudioActive ? nil : "Actívalo en la pestaña Pantalla → «Audio de la pantalla»")
+                          note: sources.screenAudioActive ? nil : "Actívalo abajo, en «Audio de la pantalla»")
                     Divider()
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {

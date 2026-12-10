@@ -31,6 +31,7 @@ struct PhoneRootView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { blackout = true } label: { Image(systemName: "moon.fill") }
                         .accessibilityLabel("Pantalla negra")
+                        .accessibilityHint("Oscurece la pantalla para ahorrar batería; la cámara sigue transmitiendo")
                 }
             }
         }
@@ -82,7 +83,13 @@ struct PhoneRootView: View {
                 LabeledContent("Codificador", value: String(format: "%.0f fps · %.1f Mbps", server.state.encoderFps,
                                                             Double(server.state.bitrateBps) / 1_000_000))
                 if server.state.droppedFrames > 0 { LabeledContent("Descartados", value: "\(server.state.droppedFrames)") }
+                LabeledContent("Micrófono", value: server.state.audioOn ? "Enviando a la Mac" : "Apagado")
                 LabeledContent("Temperatura", value: DeviceThermal.label())
+            }
+            if server.state.stream != nil {
+                Button { blackout = true } label: {
+                    Label("Pantalla negra (ahorra batería)", systemImage: "moon.fill")
+                }
             }
             if server.state.peerName != nil {
                 Button("Desconectar", role: .destructive) { server.disconnect() }
@@ -153,7 +160,8 @@ struct PhoneRootView: View {
                 IconTile(symbol: "cable.connector", color: .gray)
                 VStack(alignment: .leading) {
                     Text("Cable USB")
-                    Text(server.state.usbListening ? "Listo: conecta el iPhone a la Mac" : "No disponible")
+                    Text(server.state.peerTransport == "USB" ? "En uso"
+                         : server.state.usbListening ? "Listo: conecta el iPhone a la Mac" : "No disponible")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -176,7 +184,8 @@ struct PhoneRootView: View {
     private var wifiDetail: String {
         if let e = server.state.wifiError { return e }
         if !server.state.wifiListening { return "Iniciando…" }
-        let ips = server.state.addresses.map { "\($0):\(WireProtocol.wifiPort)" }
+        // 169.254.x.x is a link-local address (the cable, not the Wi-Fi network): not useful here.
+        let ips = server.state.addresses.filter { !$0.hasPrefix("169.254.") }.map { "\($0):\(WireProtocol.wifiPort)" }
         return ips.isEmpty ? "Sin red Wi-Fi" : ips.joined(separator: ", ")
     }
 

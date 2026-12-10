@@ -553,10 +553,32 @@ cámara real.
   en cada mapa; el puerto USB fallido se cierra antes de reintentar. Probado con el patrón del
   simulador (1080p30, audio, foto); **sin probar aún en el iPhone 15**.
 
+## Interfaz reorganizada: 4 pestañas y ventana de Ajustes (10/12)
+
+Tras un análisis de la interfaz (maqueta aprobada por el usuario):
+- **Panel derecho en 4 pestañas** por tarea: **Fuentes** (sub-pestañas iPhone, Pantalla, Imagen,
+  Texto), **Composición** (lienzo, imagen en imagen, fondo y máscara, encuadre), **Audio**
+  (mezclador, audio de las grabaciones, micrófono del iPhone, audio de la pantalla, filtros,
+  micrófono virtual) y **Salidas** (grabar en Mac/iPhone, transferencias, repetición, foto, webcam
+  virtual, directo). `Desktop/UI/Inspector.swift`; la pestaña se recuerda (`pv.ui.tab`,
+  `pv.ui.sourceTab`).
+- **Ventana de Ajustes** (⌘,): Transmisión (presets, calidad; «Cambios sin aplicar» + Descartar,
+  «Aplicar» solo con cambios), Archivos (carpetas) y Atajos.
+- El micrófono del iPhone se enciende en Audio («Enviar el audio del iPhone»,
+  `PhoneClient.setPhoneAudio`), no detrás de «Aplicar».
+- Barra con icono y texto (cabe en 1280 px); estadísticas como chip compacto con punto de salud
+  (clic para ampliar); «En uso» en verde en la barra lateral; conexión manual plegable; escenas con
+  «+» siempre visible; textos más claros («Profundidad», «Rótulo», «Máscara (quién recorta…)»).
+- iPhone: fila «Micrófono: Enviando a la Mac/Apagado», botón «Pantalla negra (ahorra batería)»,
+  USB «En uso», sin direcciones 169.254.
+- Probado con una copia aislada y el patrón del simulador (todas las pestañas y Ajustes); 0 avisos
+  en Mac e iOS; Protocol, Frames, Mixer y Replay → ALL PASSED. La app del iPhone con estos cambios
+  **no está instalada** aún en el iPhone 15.
+
 ## Para retomar
 
-Estado al cerrar el 10/12: todo guardado en git (`main`, sin remoto). App de la Mac: la del 10/12 en
-/Applications (Release); en el iPhone 15, también la del 10/12 (Release; falta probarla con la cámara real). PhoneVision ya es un pequeño estudio en directo para
+Estado al cerrar el 10/12: todo guardado en git (`main`, sin remoto). App de la Mac: la del 10/12 con la interfaz reorganizada en
+/Applications (Release); en el iPhone 15, la del 10/12 anterior a los retoques de su pantalla (falta instalarla y probarla con la cámara real). PhoneVision ya es un pequeño estudio en directo para
 iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,

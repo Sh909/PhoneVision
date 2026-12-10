@@ -64,9 +64,11 @@ struct BackgroundCard: View {
                 ProcessingTime(fx: fx)
             }
             // Also with «Normal»: the presenter cut-out uses the same mask source.
-            HStack(spacing: 10) {
-                Text("Máscara")
-                EqualSegments(options: MaskSource.allCases, selection: $fx.source) { $0.rawValue }
+            // Label above: four choices need the whole width to be read in full.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Máscara (quién recorta a la persona)")
+                EqualSegments(options: MaskSource.allCases, selection: $fx.source) { $0.label }
+                    .help("Mac: la calcula esta Mac. iPhone: la calcula el iPhone (menos trabajo aquí). Profundidad: el iPhone con su cámara doble (lente «Principal»). Croma: fondo verde o azul.")
             }
             if fx.source == .chroma { chromaControls }
         }
@@ -333,18 +335,27 @@ struct SceneBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Text("Escenas").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
-            ScrollView(.horizontal, showsIndicators: false) {
+            // More scenes than fit: a thin scroll bar says so, and "+" stays in view (it used to
+            // scroll away behind the last scene).
+            ScrollView(.horizontal, showsIndicators: true) {
                 HStack(spacing: 6) {
                     ForEach(Array(scenes.scenes.enumerated()), id: \.element.id) { i, s in
                         sceneButton(s, index: i)
                     }
-                    Button { newName = ""; adding = true } label: { Image(systemName: "plus") }
-                        .buttonStyle(.borderless)
-                        .help("Guardar lo que se ve ahora como escena")
-                        .popover(isPresented: $adding) { addPopover }
                 }
                 .padding(.vertical, 2)
             }
+            .scrollIndicators(.visible, axes: .horizontal)
+            // The last scene fades out at the edge when more follow (macOS hides scroll bars
+            // until you scroll, so a cut-off button alone did not say "there is more").
+            .mask(HStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 28)
+            })
+            Button { newName = ""; adding = true } label: { Label("Nueva escena", systemImage: "plus").labelStyle(.iconOnly) }
+                .buttonStyle(.bordered)
+                .help("Guardar lo que se ve ahora como escena nueva")
+                .popover(isPresented: $adding) { addPopover }
             if let m = scenes.message {
                 Text(m).font(.caption).foregroundStyle(.orange).lineLimit(1).frame(maxWidth: 260, alignment: .trailing)
             }
@@ -452,7 +463,7 @@ struct AudioSourceCard: View {
             EqualSegments(options: AudioSourceKind.allCases, selection: $sources.source) { $0.rawValue }
             switch sources.source {
             case .phone:
-                Text("El micrófono del iPhone (actívalo en Video → «Audio del micrófono del iPhone»).")
+                Text("El micrófono del iPhone (enciéndelo abajo, en «Micrófono del iPhone»).")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             case .mac:
                 Picker("Micrófono", selection: Binding(get: { sources.selected?.id ?? "" }, set: { sources.micID = $0 })) {
@@ -462,7 +473,7 @@ struct AudioSourceCard: View {
                 Text("Se graba con la imagen en las grabaciones de la Mac. En Zoom o FaceTime elige el micrófono en esa app.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             case .none:
-                Text(sources.screenAudioActive ? "Las grabaciones llevan solo el audio de la pantalla (pestaña Pantalla)." : "Las grabaciones de la Mac se guardan sin sonido.")
+                Text(sources.screenAudioActive ? "Las grabaciones llevan solo el audio de la pantalla (abajo, «Audio de la pantalla»)." : "Las grabaciones de la Mac se guardan sin sonido.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let e = sources.error { Text(e).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }

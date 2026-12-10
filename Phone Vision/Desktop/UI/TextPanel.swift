@@ -24,8 +24,9 @@ struct TextPanel: View {
                         Button {
                             images.addText(t, output: OverlayControls.output(client))
                         } label: {
-                            Label(t.rawValue, systemImage: t.symbol).lineLimit(1)
+                            Label(t.short, systemImage: t.symbol).lineLimit(1)
                         }
+                        .help(t == .lowerThird ? "Rótulo inferior: nombre y cargo abajo a la izquierda" : t.rawValue)
                     }
                 }
             }

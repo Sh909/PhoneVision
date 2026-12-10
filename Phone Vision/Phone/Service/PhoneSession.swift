@@ -38,6 +38,8 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
     var onStream: ((StreamStarted?) -> Void)?
     var onStats: ((Double, Int64, Int64) -> Void)?
     var onNotice: ((String?) -> Void)?
+    /// The microphone is (or stopped) being sent to the Mac.
+    var onAudio: ((Bool) -> Void)?
 
     private static let maxRetries = 5
     private static let maxBurst = 10
@@ -233,16 +235,19 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         if audioWanted && !micAllowed() {
             connection.sendControl(.audioStopped(AudioStopped(reason: "Falta el permiso de micrófono en el iPhone")))
             audioAnnounced = false
+            onAudio?(false)
             return
         }
         let running = camera.isAudioRunning
         if running && !audioAnnounced, let s = camera.audioStartedInfo {
             connection.sendControl(.audioStarted(s))
             audioAnnounced = true
+            onAudio?(true)
         } else if !audioWanted && audioAnnounced {
             _ = camera.setAudio(false)
             connection.sendControl(.audioStopped(AudioStopped()))
             audioAnnounced = false
+            onAudio?(false)
         } else if audioWanted && !running {
             connection.sendControl(.audioStopped(AudioStopped(reason: "No se pudo abrir el micrófono del iPhone")))
         }

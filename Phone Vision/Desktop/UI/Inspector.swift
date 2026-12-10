@@ -1,0 +1,113 @@
+#if os(macOS)
+import SwiftUI
+import AppKit
+
+/// The four tabs of the side panel, grouped by what you want to do: what goes in the picture,
+/// how it is laid out, what it sounds like, and where it goes. Settings that are set once
+/// (stream quality, folders, shortcuts) live in the Settings window (⌘,).
+enum InspectorTab: String, CaseIterable, Identifiable {
+    case sources = "Fuentes", composition = "Composición", audio = "Audio", outputs = "Salidas"
+    var id: String { rawValue }
+}
+
+/// What the Fuentes tab shows.
+enum SourceTab: String, CaseIterable, Identifiable {
+    case phone = "iPhone", screen = "Pantalla", images = "Imagen", text = "Texto"
+    var id: String { rawValue }
+}
+
+// MARK: - Fuentes
+
+struct SourcesPanel: View {
+    @ObservedObject var model: DesktopModel
+    @ObservedObject var client: PhoneClient
+    @AppStorage("pv.ui.sourceTab") private var sub: SourceTab = .phone
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EqualSegments(options: SourceTab.allCases, selection: $sub) { $0.rawValue }
+            switch sub {
+            case .phone: CameraPanel(client: client)
+            case .screen: ScreenPanel(source: model.screenSource, client: client, audio: model.audioSources)
+            case .images: ImagePanel(images: model.images, client: client, scenes: model.scenes)
+            case .text: TextPanel(images: model.images, client: client, scenes: model.scenes)
+            }
+        }
+    }
+}
+
+// MARK: - Composición
+
+struct CompositionPanel: View {
+    @ObservedObject var model: DesktopModel
+    @ObservedObject var client: PhoneClient
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CanvasCard(client: client)
+            PipCard(client: client)
+            BackgroundCard(fx: model.background)
+            AssistPanel(assists: model.assists)
+        }
+    }
+}
+
+// MARK: - Salidas
+
+struct OutputsPanel: View {
+    @ObservedObject var model: DesktopModel
+    @ObservedObject var client: PhoneClient
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CapturePanel(client: client)
+            LivePanel(live: model.live)
+        }
+    }
+}
+
+// MARK: - Ajustes (⌘,)
+
+/// The Settings window: what is chosen once and rarely touched again.
+struct StudioSettingsView: View {
+    @ObservedObject private var model = DesktopModel.shared
+
+    var body: some View {
+        TabView {
+            Tab("Transmisión", systemImage: "dot.radiowaves.left.and.right") {
+                SettingsPage { StreamPanel(client: model.client) }
+            }
+            Tab("Archivos", systemImage: "folder") {
+                SettingsPage { FilesSettings(client: model.client) }
+            }
+            Tab("Atajos", systemImage: "command") {
+                SettingsPage { HotkeysPanel(hotkeys: model.hotkeys, scenes: model.scenes) }
+            }
+        }
+        .frame(width: 520, height: 600)
+    }
+}
+
+/// One settings tab: the same cards as the side panel, scrolling.
+private struct SettingsPage<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        ScrollView { content.padding(20).frame(maxWidth: .infinity, alignment: .leading) }
+    }
+}
+
+struct FilesSettings: View {
+    @ObservedObject var client: PhoneClient
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Card(title: "Carpetas") {
+                FolderRow(title: "Fotos", url: client.settings.photosDir) { client.settings.photosDir = $0 }
+                FolderRow(title: "Videos", url: client.settings.videosDir) { client.settings.videosDir = $0 }
+                Text("Aquí se guardan las fotos, las grabaciones de la Mac, las repeticiones y lo que se transfiere desde el iPhone.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+#endif

@@ -18,11 +18,12 @@ struct ScreenPanel: View {
                 permissionCard
             }
             presetsCard
-            PipCard(client: client, title: "Recuadro de cámara")
             targetCard
             regionCard
             optionsCard
-            audioCard
+            Text("El recuadro de cámara está en Composición y el audio de la pantalla, en Audio.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 12)
         }
         .task {
             if source.permission == .granted { await source.refresh() }
@@ -228,9 +229,30 @@ struct ScreenPanel: View {
         }
     }
 
-    // MARK: Audio
+    // MARK: Options
 
-    private var audioCard: some View {
+    private var optionsCard: some View {
+        Card(title: "Opciones") {
+            HStack(spacing: 10) {
+                Text("Fotogramas")
+                EqualSegments(options: [15, 30, 60], selection: Binding(
+                    get: { source.settings.fps }, set: { source.settings.fps = $0 })) { "\($0) fps" }
+            }
+            Toggle("Mostrar el cursor", isOn: Binding(get: { source.settings.showCursor }, set: { source.settings.showCursor = $0 }))
+            Toggle("Resaltar los clics", isOn: Binding(get: { source.settings.showClicks }, set: { source.settings.showClicks = $0 }))
+                .help("Un círculo marca cada clic, útil en tutoriales")
+            Text("PhoneVision nunca sale en su propia captura. La configuración se guarda.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+/// Audio level bar for a dBFS value (-60 … 0 dB).
+/// Audio › "Audio de la pantalla": the capture's sound, mixed with the microphone.
+struct ScreenAudioCard: View {
+    @ObservedObject var source: ScreenSource
+    @ObservedObject var audio: AudioSources
+
+    var body: some View {
         Card(title: "Audio de la pantalla") {
             Toggle(source.settings.kind == .display ? "Capturar el audio del sistema" : "Capturar el audio de la app",
                    isOn: Binding(get: { source.settings.audio }, set: { source.settings.audio = $0 }))
@@ -255,28 +277,11 @@ struct ScreenPanel: View {
         case .phone:
             return audio.screenAudioActive
                 ? "Se mezcla con el micrófono del iPhone en las grabaciones."
-                : "Se mezclará con el micrófono del iPhone cuando el iPhone envíe audio (actívalo en la pestaña Audio)."
-        }
-    }
-
-    // MARK: Options
-
-    private var optionsCard: some View {
-        Card(title: "Opciones") {
-            HStack(spacing: 10) {
-                Text("Fotogramas")
-                EqualSegments(options: [15, 30, 60], selection: Binding(
-                    get: { source.settings.fps }, set: { source.settings.fps = $0 })) { "\($0) fps" }
-            }
-            Toggle("Mostrar el cursor", isOn: Binding(get: { source.settings.showCursor }, set: { source.settings.showCursor = $0 }))
-            Toggle("Resaltar los clics", isOn: Binding(get: { source.settings.showClicks }, set: { source.settings.showClicks = $0 }))
-                .help("Un círculo marca cada clic, útil en tutoriales")
-            Text("PhoneVision nunca sale en su propia captura. La configuración se guarda.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                : "Se mezclará con el micrófono del iPhone cuando el iPhone envíe audio (actívalo arriba, en «Micrófono del iPhone»)."
         }
     }
 }
-/// Audio level bar for a dBFS value (-60 … 0 dB).
+
 struct LevelBar: View {
     let db: Float
 

@@ -22,24 +22,37 @@ struct Card<Content: View>: View {
     }
 }
 
+/// A small coloured dot before the text (the icon tinted, the title plain).
+struct DotLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon.imageScale(.small).font(.system(size: 6)); configuration.title }
+    }
+}
+
 // MARK: - Transmisión
 
+/// Ajustes › Transmisión: what the iPhone sends (presets, size, frame rate, codec, bitrate).
 struct StreamPanel: View {
     @ObservedObject var client: PhoneClient
-    let background: BackgroundEffects
     @State private var draft = StreamConfig()
     @State private var loaded = false
     @State private var presetName = ""
     @State private var presetWithControls = false
     @State private var presets: [StreamPreset] = []
 
+    /// The draft as it would be sent: the lens (Fuentes › iPhone) and the microphone (Audio)
+    /// are chosen elsewhere, so never the ones this draft was loaded with.
+    private var pendingConfig: StreamConfig {
+        var c = draft
+        c.cameraId = client.config.cameraId
+        c.audio = client.config.audio
+        return c
+    }
+
     private static let sizes: [(Int, Int)] = [(3840, 2160), (2560, 1440), (1920, 1080), (1280, 720), (960, 540), (640, 480)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CanvasCard(client: client)
-            PipCard(client: client)
-            BackgroundCard(fx: background)
             Card(title: "Presets") {
                 ForEach(StreamPreset.builtIns + presets) { p in
                     HStack {
@@ -75,16 +88,22 @@ struct StreamPanel: View {
                     Text("Bitrate: \(String(format: "%.1f", Double(draft.bitrateBps) / 1e6)) Mbps")
                     Slider(value: Binding(get: { Double(draft.bitrateBps) / 1e6 }, set: { draft.bitrateBps = Int($0 * 1e6) }), in: 1...50, step: 0.5)
                 }
-                Toggle("Audio del micrófono del iPhone", isOn: $draft.audio)
+                // Applying restarts the iPhone's camera: kept as one explicit step (not on every
+                // slider move), but it says when something is waiting to be applied.
+                let pending = pendingConfig != client.config
                 HStack {
+                    if pending {
+                        Label("Cambios sin aplicar", systemImage: "circle.fill")
+                            .font(.caption).foregroundStyle(.orange)
+                            .labelStyle(DotLabelStyle())
+                        Button("Descartar") { draft = client.config }.buttonStyle(.borderless).font(.caption)
+                    }
                     Spacer()
-                    Button("Aplicar") {
-                        // The lens is chosen in the Cámara tab: never send back the one this draft was loaded with.
-                        var c = draft
-                        c.cameraId = client.config.cameraId
-                        client.updateConfig(c)
-                    }.keyboardShortcut(.return, modifiers: .command)
+                    Button("Aplicar") { client.updateConfig(pendingConfig) }
+                        .keyboardShortcut(.return, modifiers: .command)
                         .buttonStyle(.borderedProminent)
+                        .disabled(!pending)
+                        .help("Aplica la resolución, fotogramas, códec y bitrate (⌘↩). La cámara del iPhone se reinicia un momento.")
                 }
             }
             if let s = client.stream {
@@ -92,10 +111,6 @@ struct StreamPanel: View {
                     Text("\(s.width)×\(s.height) @ \(s.fps) fps · \(s.codec == .h264 ? "H.264" : "H.265") · \(s.bitrateBps / 1_000_000) Mbps")
                     Text("El iPhone elige el tamaño compatible más cercano.").font(.caption).foregroundStyle(.secondary)
                 }
-            }
-            Card(title: "Carpetas") {
-                FolderRow(title: "Fotos", url: client.settings.photosDir) { client.settings.photosDir = $0 }
-                FolderRow(title: "Videos", url: client.settings.videosDir) { client.settings.videosDir = $0 }
             }
         }
         .onAppear {
@@ -436,7 +451,9 @@ struct CapturePanel: View {
     var body: some View {
         let cap = client.capture
         VStack(alignment: .leading, spacing: 0) {
-            VirtualCameraCard(vcam: DesktopModel.shared.vcam)
+            recordMacCard
+            recordPhoneCard
+            transfersCard
             ReplayCard(replay: DesktopModel.shared.replay)
             Card(title: "Foto (resolución completa)") {
                 Picker("Guardar en", selection: $destination) {
@@ -455,66 +472,79 @@ struct CapturePanel: View {
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large).disabled(client.stream == nil || client.videoSource != .phone)
             }
-            Card(title: client.mainSource == .screen ? "Grabar en la Mac (lo que se ve)" : client.videoSource != .phone ? "Grabar en la Mac (cámara de la Mac)"
-                 : DesktopModel.shared.background.active ? "Grabar en la Mac (con el fondo)" : "Grabar en la Mac (sin recodificar)") {
-                if let r = cap.pcRecording {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        Text("● \(elapsed(r.startedAt)) · \(ByteCountFormatter.string(fromByteCount: r.bytes, countStyle: .file))")
-                            .foregroundStyle(.red).monospacedDigit()
-                    }
-                    Button("Detener") { client.stopPcRecording() }.buttonStyle(.borderedProminent).tint(.red)
-                } else {
-                    Picker("Formato", selection: $container) {
-                        ForEach(RecordContainer.allCases) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented)
-                    Button("Grabar") { client.startPcRecording(container) }.disabled(client.displayStream == nil)
-                }
+            VirtualCameraCard(vcam: DesktopModel.shared.vcam)
+            if let f = cap.lastSaved {
+                Button("Mostrar último archivo en Finder") { NSWorkspace.shared.activateFileViewerSelecting([f]) }
             }
-            Card(title: "Grabar en el iPhone (máxima calidad)") {
-                if let r = cap.phoneRecording, r.active {
-                    Text("● \(r.width)×\(r.height) @ \(r.fps) · \(r.elapsedMs / 1000) s · \(ByteCountFormatter.string(fromByteCount: r.sizeBytes, countStyle: .file))")
+        }
+    }
+
+    @ViewBuilder private var recordMacCard: some View {
+        let cap = client.capture
+        Card(title: client.mainSource == .screen ? "Grabar en la Mac (lo que se ve)" : client.videoSource != .phone ? "Grabar en la Mac (cámara de la Mac)"
+             : DesktopModel.shared.background.active ? "Grabar en la Mac (con el fondo)" : "Grabar en la Mac (sin recodificar)") {
+            if let r = cap.pcRecording {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text("● \(elapsed(r.startedAt)) · \(ByteCountFormatter.string(fromByteCount: r.bytes, countStyle: .file))")
                         .foregroundStyle(.red).monospacedDigit()
-                    Text("Libre en el iPhone: \(ByteCountFormatter.string(fromByteCount: r.freeBytes, countStyle: .file))")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Detener") { client.stopPhoneRecording() }.buttonStyle(.borderedProminent).tint(.red)
-                } else {
-                    Picker("Resolución", selection: Binding(get: { rec.height }, set: { h in rec.height = h; rec.width = h == 2160 ? 3840 : 1920 })) {
-                        Text("4K").tag(2160); Text("1080p").tag(1080)
-                    }.pickerStyle(.segmented)
-                    Picker("Fotogramas", selection: $rec.fps) { Text("30").tag(30); Text("60").tag(60) }.pickerStyle(.segmented)
-                    Picker("Códec", selection: $rec.codec) { Text("H.264").tag(VideoCodec.h264); Text("H.265").tag(VideoCodec.h265) }.pickerStyle(.segmented)
-                    Button("Grabar en el iPhone") {
-                        var c = rec
-                        c.bitrateBps = c.height >= 2160 ? 40_000_000 : 16_000_000
-                        client.startPhoneRecording(c)
-                    }.disabled(client.stream == nil)
-                    Text("Mientras graba, la vista previa baja a 1080p.").font(.caption).foregroundStyle(.secondary)
-                    if let r = cap.phoneRecording, !r.active, !r.fileId.isEmpty {
-                        Divider()
-                        Text(r.name).lineLimit(1)
-                        Button("Transferir a la Mac") { client.requestFile(r.fileId, name: r.name, kind: "video") }
-                    }
+                }
+                Button("Detener") { client.stopPcRecording() }.buttonStyle(.borderedProminent).tint(.red)
+            } else {
+                Picker("Formato", selection: $container) {
+                    ForEach(RecordContainer.allCases) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented)
+                Button("Grabar") { client.startPcRecording(container) }.disabled(client.displayStream == nil)
+            }
+        }
+    }
+
+    @ViewBuilder private var recordPhoneCard: some View {
+        let cap = client.capture
+        Card(title: "Grabar en el iPhone (máxima calidad)") {
+            if let r = cap.phoneRecording, r.active {
+                Text("● \(r.width)×\(r.height) @ \(r.fps) · \(r.elapsedMs / 1000) s · \(ByteCountFormatter.string(fromByteCount: r.sizeBytes, countStyle: .file))")
+                    .foregroundStyle(.red).monospacedDigit()
+                Text("Libre en el iPhone: \(ByteCountFormatter.string(fromByteCount: r.freeBytes, countStyle: .file))")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Detener") { client.stopPhoneRecording() }.buttonStyle(.borderedProminent).tint(.red)
+            } else {
+                Picker("Resolución", selection: Binding(get: { rec.height }, set: { h in rec.height = h; rec.width = h == 2160 ? 3840 : 1920 })) {
+                    Text("4K").tag(2160); Text("1080p").tag(1080)
+                }.pickerStyle(.segmented)
+                Picker("Fotogramas", selection: $rec.fps) { Text("30").tag(30); Text("60").tag(60) }.pickerStyle(.segmented)
+                Picker("Códec", selection: $rec.codec) { Text("H.264").tag(VideoCodec.h264); Text("H.265").tag(VideoCodec.h265) }.pickerStyle(.segmented)
+                Button("Grabar en el iPhone") {
+                    var c = rec
+                    c.bitrateBps = c.height >= 2160 ? 40_000_000 : 16_000_000
+                    client.startPhoneRecording(c)
+                }.disabled(client.stream == nil)
+                Text("Mientras graba, la vista previa baja a 1080p.").font(.caption).foregroundStyle(.secondary)
+                if let r = cap.phoneRecording, !r.active, !r.fileId.isEmpty {
+                    Divider()
+                    Text(r.name).lineLimit(1)
+                    Button("Transferir a la Mac") { client.requestFile(r.fileId, name: r.name, kind: "video") }
                 }
             }
-            if !cap.transfers.isEmpty {
-                Card(title: "Transferencias") {
-                    ForEach(cap.transfers.reversed()) { t in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(t.name).lineLimit(1).font(.callout)
-                            if t.done {
-                                HStack {
-                                    Text("Guardado").font(.caption).foregroundStyle(.green)
-                                    if let f = t.file { Button("Mostrar") { NSWorkspace.shared.activateFileViewerSelecting([f]) }.buttonStyle(.link).font(.caption) }
-                                }
-                            } else {
-                                ProgressView(value: t.progress)
+        }
+    }
+
+    @ViewBuilder private var transfersCard: some View {
+        let cap = client.capture
+        if !cap.transfers.isEmpty {
+            Card(title: "Transferencias") {
+                ForEach(cap.transfers.reversed()) { t in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.name).lineLimit(1).font(.callout)
+                        if t.done {
+                            HStack {
+                                Text("Guardado").font(.caption).foregroundStyle(.green)
+                                if let f = t.file { Button("Mostrar") { NSWorkspace.shared.activateFileViewerSelecting([f]) }.buttonStyle(.link).font(.caption) }
                             }
+                        } else {
+                            ProgressView(value: t.progress)
                         }
                     }
                 }
-            }
-            if let f = cap.lastSaved {
-                Button("Mostrar último archivo en Finder") { NSWorkspace.shared.activateFileViewerSelecting([f]) }
             }
         }
     }
@@ -536,12 +566,16 @@ struct AudioPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             MixerCard(sources: DesktopModel.shared.audioSources)
             AudioSourceCard(sources: DesktopModel.shared.audioSources)
-            AudioFiltersCard(sources: DesktopModel.shared.audioSources)
             Card(title: "Micrófono del iPhone") {
+                // Switched on here (it used to be in Video, behind "Aplicar").
+                Toggle("Enviar el audio del iPhone", isOn: Binding(get: { client.config.audio }, set: { client.setPhoneAudio($0) }))
+                    .help("La imagen del iPhone se detiene un instante al cambiarlo")
                 if a.active {
                     Text("Activo · AAC \(a.sampleRate / 1000) kHz · \(a.channels == 1 ? "mono" : "estéreo")")
-                } else {
-                    Text("Inactivo. Actívalo en la pestaña Video → «Audio del micrófono del iPhone».").foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if client.config.audio {
+                    Text(client.stream == nil ? "Se activa cuando el iPhone transmita." : "Abriendo el micrófono del iPhone…")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if let e = a.error { Text(e).foregroundStyle(.orange).font(.callout) }
                 Toggle("Escuchar en la Mac", isOn: Binding(get: { a.listening }, set: { client.setListening($0) }))
@@ -552,6 +586,8 @@ struct AudioPanel: View {
                     ForEach(devices) { Text($0.name).tag(AudioOutputDevice?.some($0)) }
                 }
             }
+            ScreenAudioCard(source: DesktopModel.shared.screenSource, audio: DesktopModel.shared.audioSources)
+            AudioFiltersCard(sources: DesktopModel.shared.audioSources)
             VirtualMicCard(mic: DesktopModel.shared.virtualMic, sources: DesktopModel.shared.audioSources)
         }
         .onAppear { devices = AudioOutputDevice.all() }
@@ -696,7 +732,7 @@ struct ReplayCard: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(replay.saving)
-                Text("También con ⌃⌥⌘S desde cualquier app (pestaña Atajos). Guarda lo que sale al aire, con el audio de las grabaciones, sin detener nada.")
+                Text("También con ⌃⌥⌘S desde cualquier app (Ajustes › Atajos). Guarda lo que sale al aire, con el audio de las grabaciones, sin detener nada.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let u = replay.lastSaved {
                     HStack {

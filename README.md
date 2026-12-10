@@ -77,7 +77,7 @@ Tests/Media/run.sh vcprobe|audioprobe|sync|vidcheck|fdiff …   # webcam virtual
    - **Por Wi-Fi**: aparece en *iPhone en la red* (Bonjour), o escribe su IP en *Conexión manual*. La
      primera vez, el iPhone muestra un PIN de 6 dígitos que escribes en la Mac. Las siguientes veces
      entra sin PIN.
-   - **Lienzo** (Video): tamaño fijo de salida (1920×1080, 1080×1920 o 1280×720) para que la
+   - **Lienzo** (Composición): tamaño fijo de salida (1920×1080, 1080×1920 o 1280×720) para que la
      grabación y la webcam virtual no cambien de tamaño entre escenas; encajar, rellenar o fondo
      desenfocado.
    - **Audio**: el sonido de las grabaciones puede venir del iPhone, de un micrófono de la Mac o de
@@ -88,41 +88,37 @@ Tests/Media/run.sh vcprobe|audioprobe|sync|vidcheck|fdiff …   # webcam virtual
      Continuidad) con el fondo, las guías, la webcam virtual y la grabación.
    - Si el mismo iPhone está por cable y por Wi-Fi, la Mac prefiere el cable y cambia sola al
      conectarlo o desconectarlo.
-3. Panel derecho:
-   - **Video**: **fondo** (desenfocar, color liso —verde croma para OBS, negro, blanco— o una
-     imagen detrás de ti, con intensidad, bordes suaves y calidad Rápida/Equilibrada), presets,
-     resolución, fps, códec, bitrate y audio. El fondo se calcula en la Mac (Vision) con cualquier
-     lente del iPhone y sale en la vista previa, la webcam virtual y la grabación en la Mac (que en
-     ese caso se recodifica en H.264).
-   - **Cámara**: lente, zoom, enfoque, exposición, balance de blancos (automático, presets o
-     **manual en Kelvin con tinte**), calidez y matiz, **estabilización** (apagada, estándar,
-     cinematográfica, extendida o baja latencia, según la lente), **enfoque suave**, enfoque y
-     exposición en caras, **video HDR**, **realce con poca luz** y linterna.
-   - **Guías** (como un monitor de cámara; solo en la vista previa, no se graban ni salen por la
-     webcam): **guía de proporción** (16:9, 4:3, 1:1, 4:5, 9:16, 2.39:1), **cuadrícula** de tercios,
-     **nivel** del horizonte (con el giroscopio del iPhone), **asistencia de enfoque** (focus
-     peaking, con color y sensibilidad), **cebras** de sobreexposición, **histograma** y **espejo**.
-   - **Capturar**: webcam virtual, foto a resolución completa (con temporizador y ráfaga), grabar en
-     la Mac o en el iPhone, transferir.
-   - **Capturar** también tiene la **repetición instantánea**: guarda los últimos 30 s, 1 min o
-     2 min de lo que sale al aire (⌃⌥⌘S).
-   - **Audio**: **mezclador** (volumen, silencio y medidor del micrófono y del audio de la
-     pantalla), fuente de audio de las grabaciones, **filtros del micrófono** (paso alto, puerta de
-     ruido, compresor y limitador), **micrófono virtual** y escuchar.
-   - **Fondo** (en Video): la máscara puede venir del iPhone, de la Mac o de una **llave de croma**
-     (recorta un fondo verde, azul o de cualquier color, con cuentagotas).
-4. Segunda barra de pestañas (el estudio):
-   - **Pantalla**: captura una pantalla, una ventana o una aplicación (con su audio), con zona y
-     zoom, clics resaltados y configuraciones con nombre. La cámara va en un **recuadro** que se
-     mueve y redimensiona en la vista previa (rectángulo, redondeado o círculo, borde y sombra), o
-     como **presentador recortado** sin fondo.
-   - **Imagen**: logos, diapositivas, carteles y **GIF animados** (también PNG y WebP animados)
-     encima de la imagen, en todas las escenas o solo en algunas. Se mueven y redimensionan en la
-     vista previa.
-   - **Texto**: títulos, rótulos inferiores (nombre y cargo) y carteles con letra, color, caja y
-     sombra.
-   - **Directo**: emite por RTMP o RTMPS a YouTube, Twitch o cualquier servidor; la clave se guarda
-     en el llavero.
+3. Panel derecho, en cuatro pestañas (se ordenan por lo que haces, no por dónde está el código):
+   - **Fuentes**, con sub-pestañas:
+     - **iPhone**: lente, zoom, enfoque, exposición, balance de blancos (automático, presets o
+       **manual en Kelvin con tinte**), calidez y matiz, **estabilización** (apagada, estándar,
+       cinematográfica, extendida o baja latencia, según la lente), **enfoque suave**, enfoque y
+       exposición en caras, **video HDR**, **realce con poca luz** y linterna.
+     - **Pantalla**: captura una pantalla, una ventana o una aplicación, con zona y zoom, clics
+       resaltados y configuraciones con nombre.
+     - **Imagen**: logos, diapositivas, carteles y **GIF animados** (también PNG y WebP animados)
+       encima de la imagen, en todas las escenas o solo en algunas. Se mueven y redimensionan en
+       la vista previa.
+     - **Texto**: títulos, rótulos (nombre y cargo) y carteles con letra, color, caja y sombra.
+   - **Composición**: **lienzo**, **imagen en imagen** (recuadro movible —rectángulo, redondeado o
+     círculo, borde y sombra— o **presentador recortado**), **fondo** (desenfocar, color liso —verde
+     croma para OBS, negro, blanco— o una imagen detrás de ti; la máscara la calcula la Mac
+     (Vision), el iPhone, el iPhone con **profundidad** o una **llave de croma** con cuentagotas) y
+     **encuadre** (como un monitor de cámara; solo en la vista previa): **guía de proporción**
+     (16:9, 4:3, 1:1, 4:5, 9:16, 2.39:1), **cuadrícula**, **nivel** del horizonte, **asistencia de
+     enfoque** (focus peaking), **cebras**, **histograma** y **espejo**.
+   - **Audio**: **mezclador** (volumen, silencio y medidores), audio de las grabaciones (iPhone,
+     Mac o ninguno), **micrófono del iPhone** (enviarlo y escucharlo en la Mac), **audio de la
+     pantalla**, **filtros del micrófono** (paso alto, puerta de ruido, compresor y limitador) y
+     **micrófono virtual**.
+   - **Salidas**: grabar en la Mac o en el iPhone, transferir, **repetición instantánea** (los
+     últimos 30 s, 1 min o 2 min, ⌃⌥⌘S), foto a resolución completa (con temporizador y ráfaga),
+     **webcam virtual** y **directo** (RTMP o RTMPS a YouTube, Twitch o cualquier servidor; la clave
+     se guarda en el llavero).
+4. **Ajustes** (⌘, o el enlace al pie del panel):
+   - **Transmisión**: presets, resolución, fps, códec y bitrate de lo que envía el iPhone
+     («Aplicar» reinicia la cámara un momento; avisa si hay cambios sin aplicar).
+   - **Archivos**: carpetas de fotos y videos.
    - **Atajos**: atajos globales (funcionan con PhoneVision en segundo plano) para escenas,
      grabar, emitir, silenciar el micrófono, webcam virtual, transición y repetición.
 5. Barra superior:
@@ -144,7 +140,7 @@ iPhone: app Fotos y *Archivos → En mi iPhone → PhoneVision*.
 La Mac publica la cámara **«PhoneVision Camera»** para FaceTime, Zoom, Teams, Meet, OBS, etc.
 
 1. Copia la app a **/Applications** (macOS solo instala extensiones desde ahí) y ábrela desde ahí.
-2. *Capturar → Webcam virtual → Instalar cámara virtual*.
+2. *Salidas → Webcam virtual → Instalar cámara virtual*.
 3. Apruébala en **Ajustes del Sistema → General → Ítems de inicio y extensiones → Extensiones de
    cámara → PhoneVision Camera**. Esto se hace una sola vez.
 4. Activa *Enviar el video a «PhoneVision Camera»* (o pulsa ⌘K) y elige «PhoneVision Camera» en la

@@ -55,6 +55,8 @@ struct TextStyle: Codable, Equatable {
 enum TextTemplate: String, CaseIterable, Identifiable {
     case title = "Título", lowerThird = "Rótulo inferior", banner = "Cartel"
     var id: String { rawValue }
+    /// Short name for the "Añadir" buttons.
+    var short: String { self == .lowerThird ? "Rótulo" : rawValue }
     var symbol: String {
         switch self {
         case .title: return "textformat.size.larger"

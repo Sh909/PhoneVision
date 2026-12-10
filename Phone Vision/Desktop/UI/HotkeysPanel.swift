@@ -34,7 +34,7 @@ struct HotkeysPanel: View {
     private func row(_ a: HotkeyAction) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(hotkeys.title(a)).lineLimit(1).truncationMode(.tail)
+                Text(hotkeys.title(a)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 if hotkeys.conflicts.contains(a) {
                     Text("Otra app ya usa esta combinación").font(.caption).foregroundStyle(.orange)
                 }
@@ -56,7 +56,7 @@ struct HotkeysPanel: View {
                 .help("Quitar el atajo")
                 .disabled(hotkeys.combos[a] == nil)
         }
-        .disabled(!hotkeys.enabled)
+        // Editable (and readable) while the shortcuts are off: they only act once enabled.
     }
 
     private func startRecording(_ a: HotkeyAction) {

@@ -25,6 +25,8 @@ enum SegmentationQuality: String, CaseIterable, Identifiable {
 enum MaskSource: String, CaseIterable, Identifiable {
     case mac = "Mac", phone = "iPhone", phoneDepth = "iPhone + prof.", chroma = "Croma"
     var id: String { rawValue }
+    /// Shown in the panel (the raw value is what the settings store).
+    var label: String { self == .phoneDepth ? "Profundidad" : rawValue }
 }
 
 /// Diagnostics: show the result, the mask, or the depth map.

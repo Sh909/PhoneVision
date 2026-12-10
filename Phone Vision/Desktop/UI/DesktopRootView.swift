@@ -35,21 +35,10 @@ struct DesktopCommands: Commands {
     }
 }
 
-enum InspectorTab: String, CaseIterable, Identifiable {
-    case stream = "Video", camera = "Cámara", guides = "Guías", capture = "Capturar", audio = "Audio"
-    // Second bar: sources (images, text… will join the screen later).
-    case screen = "Pantalla", images = "Imagen", text = "Texto", live = "Directo", hotkeys = "Atajos"
-    var id: String { rawValue }
-
-    /// The two bars, top to bottom. Every bar has `columns` equal cells, so both line up.
-    static let rows: [[InspectorTab]] = [[.stream, .camera, .guides, .capture, .audio], [.screen, .images, .text, .live, .hotkeys]]
-    static let columns = 5
-}
-
 struct DesktopRootView: View {
     @ObservedObject private var model = DesktopModel.shared
     @ObservedObject private var client = DesktopModel.shared.client
-    @State private var tab: InspectorTab = .camera
+    @AppStorage("pv.ui.tab") private var tab: InspectorTab = .sources
     @State private var showInspector = true
 
 
@@ -78,16 +67,10 @@ struct DesktopRootView: View {
                         ScrollView {
                             Group {
                                 switch tab {
-                                case .stream: StreamPanel(client: client, background: model.background)
-                                case .camera: CameraPanel(client: client)
-                                case .guides: AssistPanel(assists: model.assists)
-                                case .capture: CapturePanel(client: client)
+                                case .sources: SourcesPanel(model: model, client: client)
+                                case .composition: CompositionPanel(model: model, client: client)
                                 case .audio: AudioPanel(client: client)
-                                case .screen: ScreenPanel(source: model.screenSource, client: client, audio: model.audioSources)
-                                case .images: ImagePanel(images: model.images, client: client, scenes: model.scenes)
-                                case .text: TextPanel(images: model.images, client: client, scenes: model.scenes)
-                                case .live: LivePanel(live: model.live)
-                                case .hotkeys: HotkeysPanel(hotkeys: model.hotkeys, scenes: model.scenes)
+                                case .outputs: OutputsPanel(model: model, client: client)
                                 }
                             }
                             .padding(12)
@@ -95,6 +78,16 @@ struct DesktopRootView: View {
                             // move the slider under the mouse): it fills the fixed width instead.
                             .frame(width: Self.inspectorWidth, alignment: .leading)
                         }
+                        Divider()
+                        // Set once and rarely touched: in the Settings window.
+                        SettingsLink {
+                            Label("Calidad de transmisión, carpetas y atajos…", systemImage: "gearshape")
+                                .font(.callout)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Abre los Ajustes (⌘,)")
+                        .padding(.horizontal, 12).padding(.vertical, 8)
                     }
                     .frame(width: Self.inspectorWidth)
                     .inspectorColumnWidth(Self.inspectorWidth)
@@ -106,7 +99,12 @@ struct DesktopRootView: View {
             ToolbarItemGroup {
                 Button { client.takePhoto(destination: .desktop, burst: 1, timerSeconds: 0) } label: {
                     Label("Foto", systemImage: "camera")
-                }.disabled(client.stream == nil || client.videoSource != .phone)
+                }
+                .help("Tomar una foto a resolución completa con el iPhone (⌘P)")
+                .disabled(client.stream == nil || client.videoSource != .phone)
+                Button { client.rotate() } label: { Label("Girar", systemImage: "rotate.right") }
+                    .help("Girar la imagen 90° (⌘G)")
+                    .disabled(client.displayStream == nil)
                 // Red and pulsing while recording (on the Mac, or on the iPhone: then it stops that).
                 let macRec = client.capture.pcRecording != nil
                 let phoneRec = client.capture.phoneRecording?.active == true
@@ -115,33 +113,33 @@ struct DesktopRootView: View {
                     else if phoneRec { client.stopPhoneRecording() }
                     else { client.startPcRecording(.mp4) }
                 } label: {
-                    StatusIcon(title: macRec || phoneRec ? "Detener grabación" : "Grabar",
+                    StatusIcon(title: macRec || phoneRec ? "Detener" : "Grabar",
                                symbol: macRec || phoneRec ? "record.circle.fill" : "record.circle",
                                color: macRec || phoneRec ? .red : nil, pulse: macRec || phoneRec)
                 }
-                .help(macRec ? "Grabando en la Mac: haz clic para detener"
-                      : phoneRec ? "Grabando en el iPhone: haz clic para detener" : "Grabar en la Mac")
+                .help(macRec ? "Grabando en la Mac: haz clic para detener (⌘R)"
+                      : phoneRec ? "Grabando en el iPhone: haz clic para detener" : "Grabar en la Mac (⌘R)")
                 .disabled(client.displayStream == nil && !phoneRec)
-                Button { client.rotate() } label: { Label("Girar 90°", systemImage: "rotate.right") }
-                    .disabled(client.displayStream == nil)
+                // The outputs side by side: record, go live, virtual webcam.
+                LiveToolbarButton(live: model.live) { tab = .outputs; showInspector = true }
                 Button {
-                    if model.vcam.install == .installed { model.vcam.enabled.toggle() } else { tab = .capture; showInspector = true }
+                    if model.vcam.install == .installed { model.vcam.enabled.toggle() } else { tab = .outputs; showInspector = true }
                 } label: {
-                    StatusIcon(title: "Webcam virtual",
+                    StatusIcon(title: "Webcam",
                                symbol: model.vcam.enabled && model.vcam.connected ? "web.camera.fill" : "web.camera",
                                color: model.vcam.enabled && model.vcam.connected ? .green : nil)
                 }
-                .help(model.vcam.enabled && model.vcam.connected ? "La webcam virtual está enviando la imagen" : "Webcam virtual apagada")
+                .help(model.vcam.enabled && model.vcam.connected ? "La webcam virtual está enviando la imagen (⌘K)" : "Webcam virtual apagada (⌘K)")
                 Button { model.studio.enabled.toggle() } label: {
-                    StatusIcon(title: "Modo estudio",
+                    StatusIcon(title: "Estudio",
                                symbol: model.studio.enabled ? "rectangle.split.2x1.fill" : "rectangle.split.2x1",
                                color: model.studio.enabled ? .blue : nil)
                 }
                 .help("Modo estudio: prepara la siguiente escena en una vista previa y pásala al aire con una transición")
                 ProfilesMenu(profiles: model.profiles)
                 MuteToolbarButton(sources: model.audioSources)
-                LiveToolbarButton(live: model.live) { tab = .live; showInspector = true }
-                Button { showInspector.toggle() } label: { Label("Controles", systemImage: "sidebar.right") }
+                Button { showInspector.toggle() } label: { Label("Panel", systemImage: "sidebar.right") }
+                    .help(showInspector ? "Ocultar el panel de controles" : "Mostrar el panel de controles")
             }
         }
         .sheet(isPresented: Binding(get: { client.pinPrompt != nil }, set: { if !$0 { client.submitPin(nil) } })) {
@@ -259,7 +257,7 @@ struct MuteToolbarButton: View {
 
     var body: some View {
         Button { sources.micMuted.toggle() } label: {
-            StatusIcon(title: sources.micMuted ? "Activar micrófono" : "Silenciar micrófono",
+            StatusIcon(title: sources.micMuted ? "Silenciado" : "Micrófono",
                        symbol: sources.micMuted ? "mic.slash.fill" : "mic",
                        color: sources.micMuted ? .red : nil)
         }
@@ -278,7 +276,7 @@ struct LiveToolbarButton: View {
             if live.isLive { live.stop() } else if live.hasKey { live.start() } else { openTab() }
         } label: {
             // Red and pulsing on the air; orange while it connects or reconnects.
-            StatusIcon(title: live.isLive ? "Terminar emisión" : "Emitir en directo",
+            StatusIcon(title: live.isLive ? "Al aire" : "Directo",
                        symbol: live.isLive ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right",
                        color: live.phase == .live ? .red : live.isLive ? .orange : nil,
                        pulse: live.isLive)
@@ -298,11 +296,7 @@ struct InspectorTabBar: View, Equatable {
     static func == (a: InspectorTabBar, b: InspectorTabBar) -> Bool { a.selection == b.selection }
 
     var body: some View {
-        VStack(spacing: 6) {
-            ForEach(InspectorTab.rows.indices, id: \.self) { r in
-                bar(InspectorTab.rows[r])
-            }
-        }
+        bar(InspectorTab.allCases)
     }
 
     private func bar(_ tabs: [InspectorTab]) -> some View {
@@ -321,10 +315,6 @@ struct InspectorTabBar: View, Equatable {
                 .buttonStyle(.plain)
                 .accessibilityLabel(t.rawValue)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
-            }
-            // Empty cells keep the same width as the bar above (room for future sources).
-            ForEach(tabs.count..<max(InspectorTab.columns, tabs.count), id: \.self) { _ in
-                Color.clear.frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
             }
         }
         .padding(2)
@@ -367,6 +357,8 @@ struct DeviceSidebar: View {
     @ObservedObject var model: DesktopModel
     @ObservedObject var client: PhoneClient
     @ObservedObject var macCameras: MacCameras
+    /// Typing an address is the exception (discovery finds the iPhone): folded by default.
+    @AppStorage("pv.ui.manualOpen") private var manualOpen = false
 
     var body: some View {
         List {
@@ -412,7 +404,7 @@ struct DeviceSidebar: View {
                 }
                 if let e = model.wifi.error { Text(e).font(.caption).foregroundStyle(.orange) }
             }
-            Section("Conexión manual") {
+            Section("Conexión manual (por IP)", isExpanded: $manualOpen) {
                 HStack {
                     TextField("IP del iPhone", text: $model.manualHost)
                         .textFieldStyle(.roundedBorder)
@@ -458,12 +450,15 @@ struct DeviceRow: View {
         HStack(spacing: 10) {
             Image(systemName: symbol).frame(width: 20).foregroundStyle(current ? Color.green : Color.secondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).lineLimit(1)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(title).lineLimit(1).fontWeight(current ? .semibold : .regular)
+                // In use: said in words too, not only with the green colour.
+                Text(current ? "En uso · \(subtitle)" : subtitle).font(.caption)
+                    .foregroundStyle(current ? Color.green : Color.secondary).lineLimit(1)
             }
             Spacer()
             if current {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    .accessibilityLabel("En uso")
             } else {
                 Button(actionTitle, action: connect).buttonStyle(.borderless).disabled(!enabled)
             }
@@ -479,7 +474,8 @@ struct PreviewArea: View {
     @ObservedObject var background: BackgroundEffects
     @State private var focusPoint: CGPoint?
     @State private var focusToken = 0
-    @State private var showStats = true
+    /// Full technical stats, or (default) one small line with frame rate and latency.
+    @AppStorage("pv.ui.statsExpanded") private var showStats = false
     @ObservedObject private var macCameras = DesktopModel.shared.macCameras
 
     private var rotation: Int { ((client.displayStream?.sensorOrientation ?? 0) + client.userRotation) % 360 }
@@ -515,7 +511,13 @@ struct PreviewArea: View {
             }
             VStack {
                 HStack(alignment: .top) {
-                    if showStats && client.displayStream != nil { StatsOverlay(client: client, telemetry: client.telemetry) }
+                    if client.displayStream != nil {
+                        Button { showStats.toggle() } label: {
+                            StatsOverlay(client: client, telemetry: client.telemetry, compact: !showStats)
+                        }
+                        .buttonStyle(.plain)
+                        .help(showStats ? "Ocultar los detalles técnicos" : "Ver los detalles técnicos (resolución, latencia, batería…)")
+                    }
                     Spacer()
                 }
                 Spacer()
@@ -530,7 +532,7 @@ struct PreviewArea: View {
         }
         .background(Color.black)
         .contextMenu {
-            Toggle("Estadísticas", isOn: $showStats)
+            Toggle("Detalles técnicos", isOn: $showStats)
             Button("Girar 90°") { client.rotate() }
         }
     }
@@ -610,10 +612,19 @@ struct PreviewArea: View {
 struct StatsOverlay: View {
     let client: PhoneClient
     @ObservedObject var telemetry: LiveTelemetry
+    var compact = false
 
     var body: some View {
         let s = telemetry.stats
         VStack(alignment: .leading, spacing: 2) {
+            if compact {
+                // At a glance: is it smooth and how late. A click shows everything.
+                HStack(spacing: 6) {
+                    Circle().fill(health(s)).frame(width: 7, height: 7)
+                    Text("\(String(format: "%.0f", s.displayedFps)) fps\(s.latencyMs.map { String(format: " · %.0f ms", $0) } ?? "")")
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.7))
+                }
+            } else {
             if case .mac(_, let name, let w, let h, _) = client.videoSource {
                 Text("Cámara de la Mac: \(name)")
                 Text("\(w)×\(h) · \(String(format: "%.0f", s.displayedFps)) fps · latencia \(ms(s.latencyMs))")
@@ -633,6 +644,7 @@ struct StatsOverlay: View {
             if s.audioFps > 0 { Text("Audio \(Int(s.audioFps)) paquetes/s · \(ms(s.audioLatencyMs))") }
             if let d = s.decoder { Text(d).foregroundStyle(.secondary) }
             }
+            }
         }
         .font(.caption.monospacedDigit())
         .foregroundStyle(.white)
@@ -641,6 +653,14 @@ struct StatsOverlay: View {
     }
 
     private func ms(_ v: Double?) -> String { v.map { String(format: "%.0f ms", $0) } ?? "–" }
+
+    /// Green: smooth; orange: slow or late; red: barely moving.
+    private func health(_ s: ClientStats) -> Color {
+        if s.displayedFps < 5 { return .red }
+        if let l = s.latencyMs, l > 250 { return .orange }
+        if s.receivedFps > 0 && s.displayedFps < s.receivedFps * 0.8 { return .orange }
+        return .green
+    }
 
     private func thermal(_ s: Int) -> String {
         switch s {
