@@ -523,6 +523,16 @@ aire, naranja al conectar o reconectar; webcam virtual verde; modo estudio azul;
 silenciado rojo. Antes `.tint` no coloreaba los iconos de la barra en macOS 27.
 Probado en una copia con la pantalla y el servidor RTMP de prueba (`Tests/Live/run.sh`).
 
+## Desenfoque al 0 % = imagen intacta (10/12)
+
+Antes el desenfoque era `2 + intensidad × 18` sobre una copia a 1/4: al 0 % seguía reduciendo y
+difuminando el fondo (y los bordes suaves ablandaban a la persona). Ahora `BlurPlan`
+(`BackgroundProcessor.swift`): 0 % (< 0,5 %) = sin efecto (`isActive` falso: ni máscara ni
+recodificación de la grabación); fuerza hasta 80 px a 1080p, proporcional al tamaño de la imagen;
+copia reducida solo si el desenfoque es fuerte (escala `8/fuerza`, entre 1/4 y 1). Al 100 %, igual
+que antes. `Tests/Background/run.sh`: 8 comprobaciones (croma sintético con rayas). Sin probar con la
+cámara real.
+
 ## Para retomar
 
 Estado al cerrar el 8/12: todo guardado en git (`main`, sin remoto). App de la Mac: ver el arreglo
@@ -565,6 +575,7 @@ Tests/AudioFilters/run.sh                   # filtros del micrófono
 Tests/Mixer/run.sh                          # mezclador de audio
 Tests/VirtualMic/run.sh                     # micrófono virtual sin instalarlo
 Tests/Chroma/run.sh                         # llave de croma
+Tests/Background/run.sh                     # desenfoque del fondo (0 % intacto)
 Tests/Frames/run.sh                         # Mac más lenta que la cámara: sin cortes
 Tests/Gif/run.sh                            # GIF animados de la pestaña Imagen
 Tests/Live/run.sh [puerto] [clave] [salida] [segundos]   # servidor RTMP de prueba

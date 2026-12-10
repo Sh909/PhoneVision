@@ -47,6 +47,28 @@ struct BackgroundConfig {
     var chroma = ChromaSettings()
 
     var active: Bool { mode != .off && (mode != .image || image != nil) }
+
+    /// Nothing to do: blur at 0 % on the result leaves the picture as it is.
+    var leavesPictureUntouched: Bool { mode == .blur && view == .result && BlurPlan.make(amount: blurAmount, shortSide: 1080) == nil }
+}
+
+/// How the background blur is done: on a smaller copy only when the blur is strong enough to
+/// hide the lost detail (cheaper, same look); light blurs at full resolution.
+struct BlurPlan: Equatable {
+    /// Size of the copy that is blurred (1 = full resolution).
+    var scale: CGFloat
+    /// Gaussian sigma on that copy.
+    var sigma: CGFloat
+
+    /// `amount` 0…1 (the slider), `shortSide` of the frame in pixels. Nil = no blur at all
+    /// (the slider shows 0 %). Strength in full-resolution pixels: up to 80 at 1080p, the
+    /// same look at other sizes.
+    static func make(amount: Double, shortSide: CGFloat) -> BlurPlan? {
+        guard amount >= 0.005 else { return nil }
+        let full = CGFloat(min(amount, 1)) * 80 * max(shortSide, 1) / 1080
+        let scale = min(1, max(0.25, 8 / full))
+        return BlurPlan(scale: scale, sigma: full * scale)
+    }
 }
 
 /// Live numbers of the shared processing (shown in the card).
@@ -112,7 +134,8 @@ final class BackgroundProcessor: @unchecked Sendable {
     private var depthFrames = 0
     private var fallback = false
 
-    var isActive: Bool { lock.lock(); defer { lock.unlock() }; return config.active }
+    /// Something to do (blur at 0 % is not: the picture passes through untouched).
+    var isActive: Bool { lock.lock(); defer { lock.unlock() }; return config.active && !config.leavesPictureUntouched }
 
     /// Average processing time (ms) of the last frames.
     var averageMs: Double? {
@@ -209,7 +232,7 @@ final class BackgroundProcessor: @unchecked Sendable {
             if offsets.count > 60 { offsets.removeFirst() }
         }
         lock.unlock()
-        guard c.active else { return nil }
+        guard c.active, !c.leavesPictureUntouched else { return nil }
         let t0 = CACurrentMediaTime()
 
         // 1. Upright source (Vision segments people best when they stand up in the image).
@@ -279,10 +302,11 @@ final class BackgroundProcessor: @unchecked Sendable {
             let background: CIImage
             switch c.mode {
             case .blur:
-                // Blur a reduced copy (much cheaper, same look) and scale it back up.
-                let k: CGFloat = 0.25
-                let small = src.transformed(by: CGAffineTransform(scaleX: k, y: k))
-                let sigma = 2 + c.blurAmount * 18
+                // Strong blurs on a reduced copy (much cheaper, same look), scaled back up.
+                guard let plan = BlurPlan.make(amount: c.blurAmount, shortSide: min(extent.width, extent.height)) else { return nil }
+                let k = plan.scale
+                let small = k < 1 ? src.transformed(by: CGAffineTransform(scaleX: k, y: k)) : src
+                let sigma = plan.sigma
                 let blurred: CIImage
                 if let farness {
                     // Variable blur: none next to the person, full at the far wall (like a lens).
