@@ -21,6 +21,9 @@ final class StudioPreviewRenderer: @unchecked Sendable {
     private let lock = NSLock()
     private var layout: Layout?
     private var layerRef: AVSampleBufferDisplayLayer?
+    /// The layer's renderer, fed through a synchronizer on the host clock (frames show at once).
+    private let synchronizer = AVSampleBufferRenderSynchronizer()
+    private var receiver: AVSampleBufferVideoRenderer.Receiver?
     private var timer: DispatchSourceTimer?
     private var waitingFor: SourceKind?
 
@@ -33,7 +36,14 @@ final class StudioPreviewRenderer: @unchecked Sendable {
 
     var layer: AVSampleBufferDisplayLayer? {
         get { lock.lock(); defer { lock.unlock() }; return layerRef }
-        set { lock.lock(); layerRef = newValue; lock.unlock() }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            guard newValue !== layerRef else { return }
+            layerRef = newValue
+            receiver = newValue.map { synchronizer.sampleBufferReceiver(adding: $0.sampleBufferRenderer) }
+            synchronizer.setRate(1, time: CMClockGetTime(CMClockGetHostTimeClock()))
+        }
     }
 
     func set(_ l: Layout?) {
@@ -52,16 +62,20 @@ final class StudioPreviewRenderer: @unchecked Sendable {
     func stop() {
         timer?.cancel()
         timer = nil
-        lock.lock(); let l = layerRef; lock.unlock()
-        l?.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
+        clearPicture()
+    }
+
+    private func clearPicture() {
+        lock.lock(); let rx = receiver; lock.unlock()
+        if let rx { Task { await rx.flush(removingDisplayedImage: true) } }
     }
 
     private func render() {
         lock.lock()
         let l = layout
-        let target = layerRef
+        let rx = receiver
         lock.unlock()
-        guard let l, let target else { return }
+        guard let l, let rx else { return }
         guard let main = pipeline.latestFrame(of: l.main) else {
             report(l.main)
             return
@@ -72,9 +86,12 @@ final class StudioPreviewRenderer: @unchecked Sendable {
                                                 pip: l.pip.enabled ? second?.buffer : nil, pipRotation: second?.rotation ?? 0,
                                                 settings: l.pip, canvas: pipeline.canvas, pipMask: nil, images: l.images),
               let sb = DisplayBuffers.sampleBuffer(composed) else { return }
-        let r = target.sampleBufferRenderer
-        if r.status == .failed { r.flush() }
-        r.enqueue(sb)
+        switch rx.enqueueImmediately(CMReadySampleBuffer(unsafeBuffer: sb)) {
+        case .cancelledDueToFlushRequiredToResume, .cancelledDueToError:
+            rx.flush()   // the renderer needs a flush before it accepts frames again
+        default:
+            break
+        }
     }
 
     private func report(_ k: SourceKind?) {
@@ -84,7 +101,7 @@ final class StudioPreviewRenderer: @unchecked Sendable {
         let cb = onWaiting
         lock.unlock()
         if changed {
-            if k != nil { lock.lock(); let t = layerRef; lock.unlock(); t?.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil) }
+            if k != nil { clearPicture() }
             cb?(k)
         }
     }

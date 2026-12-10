@@ -24,10 +24,10 @@ final class VirtualMicOutput: @unchecked Sendable {
 
     init(device: AudioDeviceID) throws {
         engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
+        try engine.connectNode(player, to: engine.mainMixerNode, format: format)
         try engine.outputNode.withAUAudioUnit { (unit: borrowing AUAudioUnit) throws in try unit.setDeviceID(device) }
         try engine.start()
-        player.play()
+        try player.playAudio()
         // A little head start so the first buffers do not underrun.
         if let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1920) {
             silence.frameLength = 1920

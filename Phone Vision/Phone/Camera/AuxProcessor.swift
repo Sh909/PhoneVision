@@ -148,7 +148,9 @@ final class AuxProcessor: @unchecked Sendable {
                                           src.baseAddress!, src.count, nil, COMPRESSION_LZFSE)
             }
         }
-        return size > 0 ? scratch.prefix(size) : nil
+        // A copy of the compressed bytes only: a slice would share the scratch buffer, and the
+        // next map would then copy all of it before writing.
+        return size > 0 ? scratch.withUnsafeBytes { Data(bytes: $0.baseAddress!, count: size) } : nil
     }
 
     // MARK: Helpers

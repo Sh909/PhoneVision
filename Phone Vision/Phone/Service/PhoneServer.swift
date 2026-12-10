@@ -101,6 +101,7 @@ final class PhoneServer: ObservableObject {
                     case .failed(let e):
                         self?.state.usbListening = false
                         self?.state.lastError = "USB: \(e.localizedDescription)"
+                        self?.usbListener?.cancel()
                         self?.usbListener = nil
                         // Retry (the port can be briefly busy after a restart).
                         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.startUsb() }

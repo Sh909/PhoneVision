@@ -115,8 +115,11 @@ final class AudioSources: ObservableObject {
         mixer.configure(mic: (source == .mac && running) || phoneMix, app: appOn,
                         micGain: micMuted ? 0 : micVolume, appGain: screenMuted ? 0 : screenVolume)
         client.pipeline.phoneMixer = phoneMix ? mixer : nil
-        client.pipeline.macAudioOn = (source == .mac && running) || appOn
-        client.macMicRunning = (source == .mac && running) || appOn
+        // The mixer's output is what gets recorded, streamed and kept for the replay, the
+        // iPhone's microphone included (alone it used to be dropped here: silent clips).
+        let mixing = (source == .mac && running) || appOn || phoneMix
+        client.pipeline.macAudioOn = mixing
+        client.macMicRunning = mixing
         if screenAudioActive != appOn { screenAudioActive = appOn }
     }
 

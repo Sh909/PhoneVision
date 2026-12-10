@@ -68,7 +68,11 @@ final class VideoEncoder: @unchecked Sendable {
         VTCompressionSessionPrepareToEncodeFrames(s)
     }
 
-    deinit { invalidate() }
+    deinit {
+        invalidate()
+        // Here, not in `invalidate`: the frame being encoded right now may still be scaling.
+        if let t = transfer { VTPixelTransferSessionInvalidate(t) }
+    }
 
     func invalidate() {
         lock.lock()
@@ -79,12 +83,10 @@ final class VideoEncoder: @unchecked Sendable {
             VTCompressionSessionCompleteFrames(s, untilPresentationTimeStamp: .invalid)
             VTCompressionSessionInvalidate(s)
         }
-        if let t = transfer { VTPixelTransferSessionInvalidate(t) }
-        transfer = nil
     }
 
     func setBitrate(_ bps: Int) {
-        guard let s = session else { return }
+        guard let s = lock.withLock({ session }) else { return }
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_AverageBitRate, value: bps as CFNumber)
         // Hard cap at 1.5× over one second keeps bursts (and latency) bounded.
         let bytesPerSecond = Double(bps) * 1.5 / 8

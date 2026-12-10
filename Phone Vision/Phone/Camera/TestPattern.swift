@@ -78,7 +78,10 @@ final class TestPattern: @unchecked Sendable {
 
     private var yRow: [UInt8] = []
     private var uvRow: [UInt8] = []
-    private(set) var lastFrame: CVPixelBuffer?
+    private let frameLock = NSLock()
+    private var lastFrameValue: CVPixelBuffer?
+    /// Read by the photo queue while the pattern queue renders.
+    var lastFrame: CVPixelBuffer? { frameLock.withLock { lastFrameValue } }
 
     private func render(width: Int, height: Int) -> CVPixelBuffer? {
         guard let pool else { return nil }
@@ -119,7 +122,7 @@ final class TestPattern: @unchecked Sendable {
                 memset(y + r * yStride + bit * size * 2, value, size)
             }
         }
-        lastFrame = pb
+        frameLock.withLock { lastFrameValue = pb }
         return pb
     }
 }

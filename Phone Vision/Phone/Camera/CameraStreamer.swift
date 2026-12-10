@@ -54,7 +54,16 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
     private var configuredKey = ""
     private var lastRuntimeRestart = Date.distantPast
 
-    private(set) var device: AVCaptureDevice?
+    /// `device` and `active` are set on the session queue and read on the video, state and
+    /// photo queues: behind `stateLock` (a reference or a struct with strings read while it is
+    /// being replaced can crash).
+    private let stateLock = NSLock()
+    private var deviceValue: AVCaptureDevice?
+    private var activeValue: StreamStarted?
+    private(set) var device: AVCaptureDevice? {
+        get { stateLock.withLock { deviceValue } }
+        set { stateLock.withLock { deviceValue = newValue } }
+    }
     private var videoInput: AVCaptureDeviceInput?
     private var audioInput: AVCaptureDeviceInput?
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
@@ -68,7 +77,10 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
 
     private(set) var rotation = 0
     private(set) var controls = CameraControls()
-    private(set) var active: StreamStarted?
+    private(set) var active: StreamStarted? {
+        get { stateLock.withLock { activeValue } }
+        set { stateLock.withLock { activeValue = newValue } }
+    }
     private var stateTimer: DispatchSourceTimer?
     private var lockedByTap = false
     private var photoDelegates: [Int64: PhotoDelegate] = [:]
@@ -78,7 +90,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
     private let diagNoEncoder = ProcessInfo.processInfo.environment["PV_DIAG_NOENCODER"] == "1"
     private let diagClock = ProcessInfo.processInfo.environment["PV_DIAG_CLOCK"] == "1"
 
-    /// Every ~2 s: brightness of the raw camera frame and the iOS camera state (diagnostics).
+    /// Every ~10 s: brightness of the raw camera frame and the iOS camera state (diagnostics).
     private func logCameraDiagnostics(_ pb: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         var mean = -1
@@ -92,7 +104,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         CVPixelBufferUnlockBaseAddress(pb, .readOnly)
         guard let d = device else { return }
         let auth = AVCaptureDevice.authorizationStatus(for: .video).rawValue
-        Log.info("CamDiag luma=\(mean) \(CVPixelBufferGetWidth(pb))x\(CVPixelBufferGetHeight(pb)) auth=\(auth) suspended=\(d.isSuspended) connected=\(d.isConnected) interrupted=\(session.isInterrupted) running=\(session.isRunning) pressure=\(d.systemPressureState.level.rawValue) iso=\(d.iso) exp=\(CMTimeGetSeconds(d.exposureDuration)) ae=\(d.exposureMode.rawValue) centerStage=\(AVCaptureDevice.isCenterStageEnabled) portrait=\(AVCaptureDevice.isPortraitEffectEnabled) studio=\(AVCaptureDevice.isStudioLightEnabled) bgReplace=\(AVCaptureDevice.isBackgroundReplacementEnabled) reactions=\(AVCaptureDevice.reactionEffectsEnabled) app=\(UIApplication.shared.applicationState.rawValue)")
+        Log.info("CamDiag luma=\(mean) \(CVPixelBufferGetWidth(pb))x\(CVPixelBufferGetHeight(pb)) auth=\(auth) suspended=\(d.isSuspended) connected=\(d.isConnected) interrupted=\(session.isInterrupted) running=\(session.isRunning) pressure=\(d.systemPressureState.level.rawValue) iso=\(d.iso) exp=\(CMTimeGetSeconds(d.exposureDuration)) ae=\(d.exposureMode.rawValue) centerStage=\(AVCaptureDevice.isCenterStageEnabled) portrait=\(AVCaptureDevice.isPortraitEffectEnabled) studio=\(AVCaptureDevice.isStudioLightEnabled) bgReplace=\(AVCaptureDevice.isBackgroundReplacementEnabled) reactions=\(AVCaptureDevice.reactionEffectsEnabled)")
     }
     /// Stream the synthetic test pattern instead of the camera (diagnostics; always on in the Simulator).
     var forceTestPattern = false
@@ -298,6 +310,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         if let maxPhoto = d.activeFormat.supportedMaxPhotoDimensions.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
             if session.outputs.contains(photoOutput) { photoOutput.maxPhotoDimensions = maxPhoto }
         }
+        stateQueue.sync { pendingRotation?.cancel(); pendingRotation = nil }
         let coordinator = AVCaptureDevice.RotationCoordinator(device: d, previewLayer: nil)
         rotationCoordinator = coordinator
         rotation = Int(coordinator.videoRotationAngleForHorizonLevelCapture) % 360
@@ -465,7 +478,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
     @discardableResult
     func stop() -> MediaRef? {
         rotationObservation = nil
-        pendingRotation?.cancel()
+        stateQueue.sync { pendingRotation?.cancel(); pendingRotation = nil }
         pattern.stop()
         let ref = stopPipeline(finishRecording: true)
         stateTimer?.cancel()
@@ -1065,7 +1078,7 @@ extension CameraStreamer: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptur
             let rec = recorderRef
             pipelineLock.unlock()
             diagFrames += 1
-            if diagFrames % 60 == 1 { logCameraDiagnostics(pb) }
+            if diagFrames % 300 == 1 { logCameraDiagnostics(pb) }
             rec?.append(pb, time: pts)
             // The Mac measures latency and matches masks against its host clock: send host time.
             // (The phone recording keeps the session clock, shared by its video and audio.)

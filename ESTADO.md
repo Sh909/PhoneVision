@@ -533,10 +533,30 @@ copia reducida solo si el desenfoque es fuerte (escala `8/fuerza`, entre 1/4 y 1
 que antes. `Tests/Background/run.sh`: 8 comprobaciones (croma sintético con rayas). Sin probar con la
 cámara real.
 
+## Avisos de Xcode, audio del iPhone y repaso de la app del iPhone (10/12)
+
+- **33 avisos → 0** (macOS e iOS, compilación limpia). APIs nuevas de macOS 27: `NSLock.withLock`,
+  `AVAssetWriter.inputReceiver` + `start()` (repetición), `AVSampleBufferVideoRenderer.Receiver`
+  (vista del modo estudio), `connectNode`/`playAudio` (micrófono virtual, sin probar: no instalado).
+  La fase «Build Virtual Microphone» declara una salida (`PhoneVisionMic.stamp`): ya no se
+  ejecuta en cada compilación incremental y **no rompe la firma** de la app.
+- **Repetición:** cada pista (video, audio) se alimenta en su propia tarea; desde un solo bucle
+  el escritor se quedaba esperando una pista y se colgaba a los ~2 s. `Tests/Replay/run.sh`.
+- **Arreglado (fallo desde el 1/12):** con el micrófono del iPhone y sin audio de pantalla, la
+  mezcla no salía (`macAudioOn` falso): grabaciones, directo y repetición **sin sonido**.
+  `AudioSources.updateMixer` ahora cuenta el iPhone. Comprobado con la repetición (31 s con audio).
+- **App del iPhone, repaso línea a línea:** `device`/`active` de `CameraStreamer` con cerrojo
+  (se leían desde otras colas mientras cambiaban); rotación pendiente cancelada en su cola;
+  `AnnexB.accessUnit` ya no lee fuera del búfer si el bloque codificado viene en varios trozos;
+  `VideoEncoder` sin carrera al cambiar la tasa ni al cerrarse mientras escala; diagnóstico de la
+  cámara sin UIKit fuera del hilo principal y cada ~10 s; profundidad sin copiar el búfer entero
+  en cada mapa; el puerto USB fallido se cierra antes de reintentar. Probado con el patrón del
+  simulador (1080p30, audio, foto); **sin probar aún en el iPhone 15**.
+
 ## Para retomar
 
-Estado al cerrar el 8/12: todo guardado en git (`main`, sin remoto). App de la Mac: ver el arreglo
-del 8/12 arriba; en el iPhone 15, la versión del 1/12. PhoneVision ya es un pequeño estudio en directo para
+Estado al cerrar el 10/12: todo guardado en git (`main`, sin remoto). App de la Mac: la del 10/12 en
+/Applications (Release); en el iPhone 15, la versión del 1/12 (instalar la nueva y probarla). PhoneVision ya es un pequeño estudio en directo para
 iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,
@@ -577,6 +597,7 @@ Tests/VirtualMic/run.sh                     # micrófono virtual sin instalarlo
 Tests/Chroma/run.sh                         # llave de croma
 Tests/Background/run.sh                     # desenfoque del fondo (0 % intacto)
 Tests/Frames/run.sh                         # Mac más lenta que la cámara: sin cortes
+Tests/Replay/run.sh                         # repetición instantánea: 4 s con video y audio
 Tests/Gif/run.sh                            # GIF animados de la pestaña Imagen
 Tests/Live/run.sh [puerto] [clave] [salida] [segundos]   # servidor RTMP de prueba
 Tests/UI/run.sh                             # arrastra los sliders de la pestaña visible (PVUI_PID=<pid>)

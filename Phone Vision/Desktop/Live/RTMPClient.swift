@@ -75,7 +75,7 @@ final class RTMPClient: @unchecked Sendable {
         tcp.connectionTimeout = 10
         let params = ep.tls ? NWParameters(tls: NWProtocolTLS.Options(), tcp: tcp) : NWParameters(tls: nil, tcp: tcp)
         let c = NWConnection(host: .init(ep.host), port: .init(rawValue: ep.port)!, using: params)
-        lock.lock(); connection = c; lock.unlock()
+        lock.withLock { connection = c }
         try await withTimeout(15, "conexión") { [self] in
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
                 let once = OnceFlag()
@@ -116,7 +116,7 @@ final class RTMPClient: @unchecked Sendable {
         guard created.first?.string == "_result", let id = created.dropFirst(3).first?.number else {
             throw Failure.rejected("El servidor no creó la emisión: \(Self.describe(created))")
         }
-        lock.lock(); streamID = UInt32(id); lock.unlock()
+        lock.withLock { streamID = UInt32(id) }
         let status = try await withTimeout(10, "publicar") { [self] in
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<AMF0, Error>) in
                 lock.lock(); statusWaiter = cont; lock.unlock()

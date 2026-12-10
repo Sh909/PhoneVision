@@ -65,11 +65,10 @@ enum AnnexB {
     /// Annex-B access unit of an encoded sample buffer; keyframes get their parameter sets in front.
     static func accessUnit(_ sb: CMSampleBuffer, codec: VideoCodec, keyframe: Bool) -> Data? {
         guard let block = CMSampleBufferGetDataBuffer(sb), let fd = CMSampleBufferGetFormatDescription(sb) else { return nil }
-        var total = 0
+        var total = 0, contiguous = 0
         var ptr: UnsafeMutablePointer<CChar>?
-        guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &total,
+        guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: &contiguous, totalLengthOut: &total,
                                           dataPointerOut: &ptr) == noErr, let ptr else { return nil }
-        let lengthSize = nalLengthSize(fd, codec: codec)
         var out = Data(capacity: total + 256)
         if keyframe {
             for ps in parameterSets(fd, codec: codec) {
@@ -77,19 +76,34 @@ enum AnnexB {
                 out.append(ps)
             }
         }
-        ptr.withMemoryRebound(to: UInt8.self, capacity: total) { bytes in
-            var offset = 0
-            while offset + lengthSize <= total {
-                var nalLen = 0
-                for i in 0..<lengthSize { nalLen = nalLen << 8 | Int(bytes[offset + i]) }
-                offset += lengthSize
-                guard nalLen > 0, offset + nalLen <= total else { break }
-                out.append(startCode)
-                out.append(bytes + offset, count: nalLen)
-                offset += nalLen
+        let lengthSize = nalLengthSize(fd, codec: codec)
+        if contiguous >= total {
+            appendNALs(UnsafeRawBufferPointer(start: ptr, count: total), lengthSize: lengthSize, to: &out)
+        } else {
+            // A block buffer made of several pieces: the pointer covers only the first one.
+            var whole = [UInt8](repeating: 0, count: total)
+            let status = whole.withUnsafeMutableBytes {
+                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: total, destination: $0.baseAddress!)
             }
+            guard status == noErr else { return nil }
+            whole.withUnsafeBytes { appendNALs($0, lengthSize: lengthSize, to: &out) }
         }
         return out
+    }
+
+    /// Length-prefixed NAL units → start-code-prefixed.
+    private static func appendNALs(_ bytes: UnsafeRawBufferPointer, lengthSize: Int, to out: inout Data) {
+        let total = bytes.count
+        var offset = 0
+        while offset + lengthSize <= total {
+            var nalLen = 0
+            for i in 0..<lengthSize { nalLen = nalLen << 8 | Int(bytes[offset + i]) }
+            offset += lengthSize
+            guard nalLen > 0, offset + nalLen <= total else { break }
+            out.append(startCode)
+            out.append(contentsOf: UnsafeRawBufferPointer(rebasing: bytes[offset..<(offset + nalLen)]))
+            offset += nalLen
+        }
     }
 
     // MARK: Decoder side (wire → sample buffer)

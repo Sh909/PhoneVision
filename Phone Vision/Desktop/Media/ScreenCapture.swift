@@ -49,39 +49,40 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
         try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue)
         try await s.startCapture()
-        lock.lock()
-        stream = s
-        deliveredFrames = 0
-        lock.unlock()
+        lock.withLock {
+            stream = s
+            deliveredFrames = 0
+        }
         startTimer(fps: fps)
     }
 
     /// Changes what is captured or how without stopping (no black frame, no permission prompt).
     func update(filter: SCContentFilter, configuration: SCStreamConfiguration, fps: Int) async throws {
-        lock.lock(); let s = stream; lock.unlock()
+        let s = lock.withLock { stream }
         guard let s else { throw TransportError("La captura no está en marcha") }
         try await s.updateContentFilter(filter)
         try await s.updateConfiguration(configuration)
-        lock.lock(); latest = nil; lock.unlock()
+        lock.withLock { latest = nil }
         startTimer(fps: fps)
     }
 
     /// Changes only how it is captured (region, size, fps, cursor…), same content.
     func updateConfiguration(_ configuration: SCStreamConfiguration, fps: Int) async throws {
-        lock.lock(); let s = stream; lock.unlock()
+        let s = lock.withLock { stream }
         guard let s else { throw TransportError("La captura no está en marcha") }
         try await s.updateConfiguration(configuration)
         startTimer(fps: fps)
     }
 
     func stop() async {
-        lock.lock()
-        let s = stream
-        stream = nil
-        latest = nil
-        timer?.cancel()
-        timer = nil
-        lock.unlock()
+        let s = lock.withLock {
+            let s = stream
+            stream = nil
+            latest = nil
+            timer?.cancel()
+            timer = nil
+            return s
+        }
         if let s { try? await s.stopCapture() }
     }
 

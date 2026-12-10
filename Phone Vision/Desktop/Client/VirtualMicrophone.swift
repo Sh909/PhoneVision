@@ -91,7 +91,7 @@ final class VirtualMicrophone: ObservableObject {
         busy = true
         error = nil
         let source = "do shell script \"\(command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var err: NSDictionary?
             NSAppleScript(source: source)?.executeAndReturnError(&err)
             let message = err?[NSAppleScript.errorMessage] as? String

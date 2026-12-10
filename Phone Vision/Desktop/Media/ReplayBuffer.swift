@@ -104,10 +104,7 @@ final class ReplayBuffer: @unchecked Sendable {
 
     /// Writes what is held now to an MP4 (H.264 copied, AAC copied). Returns its duration.
     func save(to url: URL) async throws -> Double {
-        lock.lock()
-        let frames = video
-        let sound = audio
-        lock.unlock()
+        let (frames, held) = lock.withLock { (video, audio) }
         guard let first = frames.first, first.flags & VideoPacket.flagKeyframe != 0,
               let vfd = AnnexB.formatDescription(AnnexB.parse(first.data, codec: .h264).parameterSets, codec: .h264) else { throw Failure.empty }
         let base = first.captureTimeUs
@@ -119,10 +116,10 @@ final class ReplayBuffer: @unchecked Sendable {
         }
         var audioSamples: [CMSampleBuffer] = []
         var afd: CMAudioFormatDescription?
-        if let cfg = sound.last?.config, let (rate, ch) = AudioSpecificConfig.parse(cfg) {
+        if let cfg = held.last?.config, let (rate, ch) = AudioSpecificConfig.parse(cfg) {
             afd = StreamRecorder.aacFormat(AudioTrackSpec(config: cfg, sampleRate: rate, channels: ch))
             if let afd {
-                audioSamples = sound.filter { $0.config == cfg && $0.us >= base }.compactMap {
+                audioSamples = held.filter { $0.config == cfg && $0.us >= base }.compactMap {
                     StreamRecorder.aacSampleBuffer($0.data, format: afd, pts: time($0.us))
                 }
             }
@@ -132,44 +129,35 @@ final class ReplayBuffer: @unchecked Sendable {
         let w: AVAssetWriter
         do { w = try AVAssetWriter(outputURL: url, fileType: .mp4) } catch { throw Failure.writer(error.localizedDescription) }
         let vin = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: vfd)
-        vin.expectsMediaDataInRealTime = false
-        w.add(vin)
-        var ain: AVAssetWriterInput?
+        let video = w.inputReceiver(for: vin)
+        var sound: AVAssetWriterInput.SampleBufferReceiver?
         if let afd, !audioSamples.isEmpty {
-            let a = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: afd)
-            a.expectsMediaDataInRealTime = false
-            w.add(a)
-            ain = a
+            sound = w.inputReceiver(for: AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: afd))
         }
-        guard w.startWriting() else { throw Failure.writer(w.error?.localizedDescription ?? "?") }
+        do { try w.start() } catch { throw Failure.writer(w.error?.localizedDescription ?? error.localizedDescription) }
         w.startSession(atSourceTime: .zero)
-        // Each track is fed when the writer asks for it, so it can interleave them itself.
-        let group = DispatchGroup()
-        Self.feed(vin, videoSamples, group: group, label: "pv-replay-video")
-        if let ain { Self.feed(ain, audioSamples, group: group, label: "pv-replay-audio") }
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in group.notify(queue: .global()) { c.resume() } }
+        // Each track is fed by its own task: the writer interleaves them itself and holds one
+        // track back until the other catches up, so feeding both from one loop can stall.
+        do {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    for s in videoSamples { try await video.append(CMReadySampleBuffer(unsafeBuffer: s)) }
+                    video.finish()
+                }
+                if let sound {
+                    group.addTask {
+                        for s in audioSamples { try await sound.append(CMReadySampleBuffer(unsafeBuffer: s)) }
+                        sound.finish()
+                    }
+                }
+                try await group.waitForAll()
+            }
+        } catch {
+            throw Failure.writer(w.error?.localizedDescription ?? error.localizedDescription)
+        }
         await w.finishWriting()
         guard w.status == .completed else { throw Failure.writer(w.error?.localizedDescription ?? "estado \(w.status.rawValue)") }
         return Double((frames.last?.captureTimeUs ?? base) - base) / 1_000_000
-    }
-
-    private static func feed(_ input: AVAssetWriterInput, _ samples: [CMSampleBuffer], group: DispatchGroup, label: String) {
-        group.enter()
-        var i = 0
-        var done = false
-        let q = DispatchQueue(label: label)
-        input.requestMediaDataWhenReady(on: q) {
-            guard !done else { return }
-            while input.isReadyForMoreMediaData && i < samples.count {
-                if !input.append(samples[i]) { i = samples.count; break }
-                i += 1
-            }
-            if i >= samples.count {
-                done = true
-                input.markAsFinished()
-                group.leave()
-            }
-        }
     }
 }
 #endif
