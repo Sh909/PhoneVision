@@ -14,7 +14,7 @@ struct StudioArea: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                header("Vista previa", detail: studio.previewScene?.name ?? "Elige una escena abajo", color: .accentColor)
+                header(String(localized: "Vista previa"), detail: studio.previewScene?.name.loc ?? String(localized: "Elige una escena abajo"), color: .accentColor)
                 ZStack {
                     StudioPreviewSurface(renderer: studio.renderer)
                     if let k = studio.waitingFor {
@@ -29,7 +29,7 @@ struct StudioArea: View {
                     VStack(spacing: 4) {
                         Image(systemName: "arrow.right.circle.fill").font(.system(size: 30))
                         Text("Transición").font(.caption.weight(.semibold))
-                        Text(scenes.transition.rawValue).font(.caption2).foregroundStyle(.secondary)
+                        Text(scenes.transition.rawValue.loc).font(.caption2).foregroundStyle(.secondary)
                     }
                     .frame(width: 84, height: 96)
                     .contentShape(Rectangle())
@@ -44,7 +44,7 @@ struct StudioArea: View {
             .frame(width: 96)
             .background(Color(nsColor: .windowBackgroundColor))
             VStack(spacing: 0) {
-                header("Programa", detail: "AL AIRE", color: .red)
+                header(String(localized: "Programa"), detail: String(localized: "AL AIRE"), color: .red)
                 PreviewArea(client: client, assists: assists, background: background)
             }
         }

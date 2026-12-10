@@ -9,7 +9,7 @@ import AVFoundation
 /// tested without hardware.
 final class TestPattern: @unchecked Sendable {
     static let cameraId = "pv-test-pattern"
-    static let descriptor = CameraDescriptor(id: cameraId, facing: .external, name: "Patrón de prueba")
+    static let descriptor = CameraDescriptor(id: cameraId, facing: .external, name: String(localized: "Patrón de prueba"))
 
     private var timer: DispatchSourceTimer?
     private var pool: CVPixelBufferPool?

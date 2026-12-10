@@ -59,7 +59,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     /// Changes what is captured or how without stopping (no black frame, no permission prompt).
     func update(filter: SCContentFilter, configuration: SCStreamConfiguration, fps: Int) async throws {
         let s = lock.withLock { stream }
-        guard let s else { throw TransportError("La captura no está en marcha") }
+        guard let s else { throw TransportError(String(localized: "La captura no está en marcha")) }
         try await s.updateContentFilter(filter)
         try await s.updateConfiguration(configuration)
         lock.withLock { latest = nil }
@@ -69,7 +69,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     /// Changes only how it is captured (region, size, fps, cursor…), same content.
     func updateConfiguration(_ configuration: SCStreamConfiguration, fps: Int) async throws {
         let s = lock.withLock { stream }
-        guard let s else { throw TransportError("La captura no está en marcha") }
+        guard let s else { throw TransportError(String(localized: "La captura no está en marcha")) }
         try await s.updateConfiguration(configuration)
         startTimer(fps: fps)
     }
@@ -124,7 +124,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
             guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
             lock.lock(); latest = pb; lock.unlock()
         case .stopped:
-            ended("La captura se detuvo")
+            ended(Self.stoppedText)
         default:
             break   // idle (nothing changed), blank, suspended: keep the last picture
         }
@@ -146,13 +146,17 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         handler?(reason)
     }
 
+    /// Reasons ScreenSource recognises to name what went away (window, app, display).
+    static let stoppedText = String(localized: "La captura se detuvo")
+    static let goneText = String(localized: "Ya no existe lo que se estaba capturando")
+
     static func describe(_ error: Error) -> String {
         let ns = error as NSError
         if ns.domain == SCStreamErrorDomain, let code = SCStreamError.Code(rawValue: ns.code) {
             switch code {
-            case .userDeclined: return "Falta el permiso de grabación de pantalla"
-            case .noWindowList, .noCaptureSource: return "Ya no existe lo que se estaba capturando"
-            case .attemptToStopStreamState, .userStopped: return "La captura se detuvo"
+            case .userDeclined: return String(localized: "Falta el permiso de grabación de pantalla")
+            case .noWindowList, .noCaptureSource: return goneText
+            case .attemptToStopStreamState, .userStopped: return stoppedText
             default: break
             }
         }

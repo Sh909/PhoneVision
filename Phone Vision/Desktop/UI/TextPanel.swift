@@ -62,7 +62,7 @@ struct TextPanel: View {
             Text("Letra")
             Picker("Letra", selection: binding(o, \.font)) {
                 ForEach(Self.fonts, id: \.self) { f in
-                    Text(f.isEmpty ? "Sistema" : f).tag(f)
+                    Text(f.isEmpty ? String(localized: "Sistema") : f).tag(f)
                 }
             }
             .labelsHidden()

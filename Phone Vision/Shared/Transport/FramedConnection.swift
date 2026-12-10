@@ -212,7 +212,7 @@ final class FramedConnection: MessageIO, @unchecked Sendable {
 
     /// Starts the connection (if needed) and waits until it is ready.
     func open(timeout: Double = 5) async throws {
-        try await withTimeout(timeout, "Tiempo de conexión agotado") { [self] in
+        try await withTimeout(timeout, String(localized: "Tiempo de conexión agotado")) { [self] in
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
                 let once = OnceFlag()
                 connection.stateUpdateHandler = { [weak self] state in
@@ -226,7 +226,7 @@ final class FramedConnection: MessageIO, @unchecked Sendable {
                         // Refused / unreachable: report instead of waiting forever.
                         if once.fire() { cont.resume(throwing: e) }
                     case .cancelled:
-                        if once.fire() { cont.resume(throwing: TransportError("Conexión cancelada")) }
+                        if once.fire() { cont.resume(throwing: TransportError(String(localized: "Conexión cancelada"))) }
                         self?.closeInternal(nil)
                     default: break
                     }
@@ -271,7 +271,7 @@ final class FramedConnection: MessageIO, @unchecked Sendable {
             connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, isComplete, error in
                 if let error { cont.resume(throwing: error); return }
                 if let data, data.count == count { cont.resume(returning: data); return }
-                cont.resume(throwing: TransportError(isComplete ? "El otro extremo cerró la conexión" : "Lectura incompleta"))
+                cont.resume(throwing: TransportError(isComplete ? String(localized: "El otro extremo cerró la conexión") : String(localized: "Lectura incompleta")))
             }
         }
     }
@@ -299,7 +299,7 @@ final class FramedConnection: MessageIO, @unchecked Sendable {
             guard let self else { return }
             if let error { self.closeInternal(error); return }
             guard let data, data.count == WireProtocol.frameHeaderSize else {
-                self.closeInternal(isComplete ? nil : TransportError("Cabecera incompleta"))
+                self.closeInternal(isComplete ? nil : TransportError(String(localized: "Cabecera incompleta")))
                 return
             }
             do {
@@ -334,7 +334,7 @@ final class FramedConnection: MessageIO, @unchecked Sendable {
             guard let self else { return }
             if let error { self.closeInternal(error); return }
             guard let data, data.count == length else {
-                self.closeInternal(isComplete ? nil : TransportError("Trama incompleta"))
+                self.closeInternal(isComplete ? nil : TransportError(String(localized: "Trama incompleta")))
                 return
             }
             handle(data)
@@ -370,7 +370,7 @@ final class FramedConnection: MessageIO, @unchecked Sendable {
     // MARK: MessageIO (pairing)
 
     func send(_ message: ControlMessage) async throws {
-        if isClosed { throw TransportError("Conexión cerrada") }
+        if isClosed { throw TransportError(String(localized: "Conexión cerrada")) }
         let frame = FrameCodec.encode(.control, message.encode())
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             connection.send(content: frame, completion: .contentProcessed { error in
@@ -458,16 +458,16 @@ enum Handshake {
 
     /// Desktop side: sends Hello and returns the HelloAck (accepted, or pairing required).
     static func asClient(_ conn: FramedConnection, deviceName: String, deviceId: String, authToken: String) async throws -> HelloAck {
-        let ackMessage: ControlMessage = try await withTimeout(timeout, "El iPhone no respondió al saludo") {
+        let ackMessage: ControlMessage = try await withTimeout(timeout, String(localized: "El iPhone no respondió al saludo")) {
             try await conn.send(.hello(Hello(protocolVersion: WireProtocol.version, role: .desktop, deviceName: deviceName,
                                              appVersion: WireProtocol.appVersion, deviceId: deviceId, authToken: authToken)))
             return try await conn.readControl()
         }
-        guard case .helloAck(let ack) = ackMessage else { throw ProtoError("Se esperaba HelloAck") }
+        guard case .helloAck(let ack) = ackMessage else { throw ProtoError(String(localized: "Se esperaba HelloAck")) }
         if !ack.accepted && !ack.pairingRequired {
             let msg = ack.errorCode == .versionMismatch
-                ? "Versión de protocolo incompatible: esta app v\(WireProtocol.version), iPhone v\(ack.protocolVersion)"
-                : (ack.errorMessage.isEmpty ? "Conexión rechazada por el iPhone" : ack.errorMessage)
+                ? String(localized: "Versión de protocolo incompatible: esta app v\(WireProtocol.version), iPhone v\(ack.protocolVersion)")
+                : (ack.errorMessage.isEmpty ? String(localized: "Conexión rechazada por el iPhone") : ack.errorMessage)
             throw Rejected(code: ack.errorCode, message: msg)
         }
         return ack
@@ -482,10 +482,10 @@ enum Handshake {
     /// Phone side: reads Hello and answers according to `decide`.
     static func asServer(_ conn: FramedConnection, deviceName: String, deviceId: String,
                          decide: @escaping (Hello) -> Decision) async throws -> (Hello, Decision) {
-        let first: ControlMessage = try await withTimeout(timeout, "La Mac no envió el saludo") {
+        let first: ControlMessage = try await withTimeout(timeout, String(localized: "La Mac no envió el saludo")) {
             try await conn.readControl()
         }
-        guard case .hello(let hello) = first else { throw ProtoError("Se esperaba Hello") }
+        guard case .hello(let hello) = first else { throw ProtoError(String(localized: "Se esperaba Hello")) }
         if hello.protocolVersion != WireProtocol.version {
             try await conn.send(.helloAck(HelloAck(accepted: false, deviceName: deviceName, errorCode: .versionMismatch,
                                                    errorMessage: "Protocol \(hello.protocolVersion) not supported (expected \(WireProtocol.version))",
@@ -498,7 +498,7 @@ enum Handshake {
             try await conn.send(.helloAck(HelloAck(accepted: true, deviceName: deviceName, deviceId: deviceId)))
         case .requirePairing:
             try await conn.send(.helloAck(HelloAck(accepted: false, deviceName: deviceName, errorCode: .pairingRequired,
-                                                   errorMessage: "Este equipo no está emparejado", deviceId: deviceId,
+                                                   errorMessage: String(localized: "Este equipo no está emparejado"), deviceId: deviceId,
                                                    pairingRequired: true)))
         case .reject(let code, let message):
             try await conn.send(.helloAck(HelloAck(accepted: false, deviceName: deviceName, errorCode: code,

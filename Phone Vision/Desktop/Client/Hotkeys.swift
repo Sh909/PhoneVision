@@ -79,7 +79,7 @@ struct KeyCombo: Codable, Equatable, Hashable {
 
     static func keyName(_ code: UInt32) -> String {
         let special: [Int: String] = [
-            kVK_Return: "↩", kVK_Tab: "⇥", kVK_Space: "Espacio", kVK_Delete: "⌫", kVK_Escape: "⎋",
+            kVK_Return: "↩", kVK_Tab: "⇥", kVK_Space: String(localized: "Espacio"), kVK_Delete: "⌫", kVK_Escape: "⎋",
             kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
             kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
             kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
@@ -206,15 +206,15 @@ final class Hotkeys: ObservableObject {
     func title(_ a: HotkeyAction) -> String {
         if let i = a.sceneIndex {
             let scenes = model?.scenes.scenes ?? []
-            return i < scenes.count ? "Escena \(i + 1): \(scenes[i].name)" : "Escena \(i + 1) (no existe)"
+            return i < scenes.count ? String(localized: "Escena \(i + 1): \(scenes[i].name.loc)") : String(localized: "Escena \(i + 1) (no existe)")
         }
         switch a {
-        case .record: return "Grabar"
-        case .live: return "Emitir en directo"
-        case .mute: return "Silenciar micrófono"
-        case .webcam: return "Webcam virtual"
-        case .transition: return "Transición (modo estudio)"
-        case .replay: return "Guardar repetición"
+        case .record: return String(localized: "Grabar")
+        case .live: return String(localized: "Emitir en directo")
+        case .mute: return String(localized: "Silenciar micrófono")
+        case .webcam: return String(localized: "Webcam virtual")
+        case .transition: return String(localized: "Transición (modo estudio)")
+        case .replay: return String(localized: "Guardar repetición")
         default: return a.rawValue
         }
     }
@@ -228,51 +228,51 @@ final class Hotkeys: ObservableObject {
             guard i < m.scenes.scenes.count else { return }
             let s = m.scenes.scenes[i]
             m.scenes.activate(s)
-            notice = "Escena: \(s.name)"
+            notice = String(localized: "Escena: \(s.name.loc)")
             symbol = "rectangle.on.rectangle"
         } else {
             switch a {
             case .record:
                 if c.capture.pcRecording != nil {
                     c.stopPcRecording()
-                    notice = "Grabación detenida"; symbol = "stop.circle"
+                    notice = String(localized: "Grabación detenida"); symbol = "stop.circle"
                 } else {
                     c.startPcRecording(.mp4)
-                    guard c.capture.pcRecording != nil else { hud.show("No hay imagen que grabar", symbol: "exclamationmark.triangle"); return }
-                    notice = "● Grabando"; symbol = "record.circle"
+                    guard c.capture.pcRecording != nil else { hud.show(String(localized: "No hay imagen que grabar"), symbol: "exclamationmark.triangle"); return }
+                    notice = String(localized: "● Grabando"); symbol = "record.circle"
                 }
             case .live:
                 if m.live.isLive {
                     m.live.stop()
-                    notice = "Emisión terminada"; symbol = "antenna.radiowaves.left.and.right.slash"
+                    notice = String(localized: "Emisión terminada"); symbol = "antenna.radiowaves.left.and.right.slash"
                 } else if m.live.hasKey {
                     m.live.start()
-                    notice = "Conectando la emisión…"; symbol = "antenna.radiowaves.left.and.right"
+                    notice = String(localized: "Conectando la emisión…"); symbol = "antenna.radiowaves.left.and.right"
                 } else {
-                    notice = "Falta la clave de emisión (Salidas › Directo)"; symbol = "exclamationmark.triangle"
+                    notice = String(localized: "Falta la clave de emisión (Salidas › Directo)"); symbol = "exclamationmark.triangle"
                 }
             case .mute:
                 m.audioSources.micMuted.toggle()
-                notice = m.audioSources.micMuted ? "Micrófono silenciado" : "Micrófono activo"
+                notice = m.audioSources.micMuted ? String(localized: "Micrófono silenciado") : String(localized: "Micrófono activo")
                 symbol = m.audioSources.micMuted ? "mic.slash.fill" : "mic.fill"
             case .webcam:
-                guard m.vcam.install == .installed else { hud.show("La webcam virtual no está instalada", symbol: "exclamationmark.triangle"); return }
+                guard m.vcam.install == .installed else { hud.show(String(localized: "La webcam virtual no está instalada"), symbol: "exclamationmark.triangle"); return }
                 m.vcam.enabled.toggle()
-                notice = m.vcam.enabled ? "Webcam virtual encendida" : "Webcam virtual apagada"
+                notice = m.vcam.enabled ? String(localized: "Webcam virtual encendida") : String(localized: "Webcam virtual apagada")
                 symbol = m.vcam.enabled ? "web.camera.fill" : "web.camera"
             case .replay:
-                guard m.replay.enabled else { hud.show("Activa la repetición instantánea (Salidas)", symbol: "gobackward"); return }
-                hud.show("Guardando repetición…", symbol: "gobackward")
+                guard m.replay.enabled else { hud.show(String(localized: "Activa la repetición instantánea (Salidas)"), symbol: "gobackward"); return }
+                hud.show(String(localized: "Guardando repetición…"), symbol: "gobackward")
                 Task { @MainActor in
                     let text = await m.replay.save()
                     self.hud.show(text, symbol: m.replay.error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle")
                 }
                 return
             case .transition:
-                guard m.studio.enabled else { hud.show("Activa el modo estudio", symbol: "rectangle.split.2x1"); return }
+                guard m.studio.enabled else { hud.show(String(localized: "Activa el modo estudio"), symbol: "rectangle.split.2x1"); return }
                 guard let s = m.studio.previewScene else { return }
                 m.studio.transition()
-                notice = "Al aire: \(s.name)"; symbol = "arrow.right.circle.fill"
+                notice = String(localized: "Al aire: \(s.name.loc)"); symbol = "arrow.right.circle.fill"
             default:
                 return
             }

@@ -76,7 +76,7 @@ final class StreamRecorder: @unchecked Sendable {
         }
         // A scene that turns the picture (landscape ↔ portrait) cannot go on in the same file.
         if CVPixelBufferGetWidth(pb) != encodedSize.width || CVPixelBufferGetHeight(pb) != encodedSize.height {
-            failure = "la imagen cambió de tamaño (horizontal/vertical); la grabación se cerró"
+            failure = String(localized: "la imagen cambió de tamaño (horizontal/vertical); la grabación se cerró")
             return
         }
         if originUs == nil {
@@ -115,7 +115,7 @@ final class StreamRecorder: @unchecked Sendable {
         // Frames come in real time; set by key (the property is deprecated, the receiver alone
         // does not switch the writer to real time).
         v.setValue(true, forKey: "expectsMediaDataInRealTime")
-        guard w.canAdd(v) else { throw TransportError("El contenedor no admite este video") }
+        guard w.canAdd(v) else { throw TransportError(String(localized: "El contenedor no admite este video")) }
         let pr = w.inputPixelBufferReceiver(for: v, pixelBufferAttributes: nil)
         if let spec = audioSpec, let afd = Self.aacFormat(spec) {
             let a = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: afd)
@@ -125,7 +125,7 @@ final class StreamRecorder: @unchecked Sendable {
                 audioFormat = afd
             }
         }
-        do { try w.start() } catch { throw TransportError(w.error?.localizedDescription ?? "No se pudo crear el archivo") }
+        do { try w.start() } catch { throw TransportError(w.error?.localizedDescription ?? String(localized: "No se pudo crear el archivo")) }
         writer = w
         pixelReceiver = pr
     }
@@ -182,7 +182,7 @@ final class StreamRecorder: @unchecked Sendable {
         let w = try AVAssetWriter(outputURL: url, fileType: container.fileType)
         let v = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: fd)
         v.transform = CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 180)
-        guard w.canAdd(v) else { throw TransportError("El contenedor no admite este video") }
+        guard w.canAdd(v) else { throw TransportError(String(localized: "El contenedor no admite este video")) }
         let vr = w.inputReceiver(for: v)
         if let spec = audioSpec, let afd = Self.aacFormat(spec) {
             let a = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: afd)
@@ -191,7 +191,7 @@ final class StreamRecorder: @unchecked Sendable {
                 audioFormat = afd
             }
         }
-        do { try w.start() } catch { throw TransportError(w.error?.localizedDescription ?? "No se pudo crear el archivo") }
+        do { try w.start() } catch { throw TransportError(w.error?.localizedDescription ?? String(localized: "No se pudo crear el archivo")) }
         writer = w
         videoReceiver = vr
         format = fd

@@ -34,7 +34,7 @@ final class BackgroundEffects: ObservableObject {
 
     /// Common presets for "remove background": chroma green for OBS, black, white.
     static let colorPresets: [(String, Color)] = [
-        ("Verde croma", Color(red: 0, green: 0.8, blue: 0.2)), ("Negro", .black), ("Blanco", .white),
+        (String(localized: "Verde croma"), Color(red: 0, green: 0.8, blue: 0.2)), (String(localized: "Negro"), .black), (String(localized: "Blanco"), .white),
     ]
 
     var active: Bool { mode != .off && (mode != .image || image != nil) }
@@ -90,7 +90,7 @@ final class BackgroundEffects: ObservableObject {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
-        panel.message = "Elige una imagen para el fondo"
+        panel.message = String(localized: "Elige una imagen para el fondo")
         if panel.runModal() == .OK, let url = panel.url {
             loadImage(url)
             if image != nil { mode = .image }
@@ -104,7 +104,7 @@ final class BackgroundEffects: ObservableObject {
             imageError = nil
             d.set(url.path, forKey: "pv.bg.image")
         } else {
-            imageError = "No se pudo abrir la imagen"
+            imageError = String(localized: "No se pudo abrir la imagen")
         }
         sync()
     }

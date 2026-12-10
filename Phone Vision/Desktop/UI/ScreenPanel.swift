@@ -38,7 +38,7 @@ struct ScreenPanel: View {
             HStack(spacing: 8) {
                 Circle().fill(source.running ? Color.green : Color.secondary.opacity(0.4)).frame(width: 9, height: 9)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(source.running ? (source.activeName ?? "Capturando") : "Detenida")
+                    Text(source.running ? (source.activeName ?? String(localized: "Capturando")) : String(localized: "Detenida"))
                         .lineLimit(1).truncationMode(.middle)
                     if source.running, let s = client.screen {
                         Text("\(s.width)×\(s.height) · \(s.fps) fps · \(client.mainSource == .screen ? "en pantalla" : client.overlaySource == .screen ? "en la ventana" : "en segundo plano")")
@@ -214,8 +214,8 @@ struct ScreenPanel: View {
 
     private var regionCard: some View {
         Card(title: "Zona y zoom") {
-            Text(source.settings.crop == nil ? "Se muestra todo." :
-                    String(format: "Se muestra una zona · zoom %.1f×", source.settings.zoom))
+            Text(source.settings.crop == nil ? String(localized: "Se muestra todo.") :
+                    String(format: String(localized: "Se muestra una zona · zoom %.1f×"), source.settings.zoom))
                 .font(.callout)
             LabeledSlider(title: "Zoom", value: Binding(get: { Float(source.settings.zoom) }, set: { source.setZoom(Double($0)) }),
                           range: 1...4) { String(format: "%.1f×", $0) }
@@ -272,12 +272,12 @@ struct ScreenAudioCard: View {
 
     private var audioNote: String {
         switch audio.source {
-        case .mac: return "Se mezcla con el micrófono de la Mac en las grabaciones. PhoneVision no se captura a sí misma."
-        case .none: return "Las grabaciones llevarán solo el audio de la pantalla."
+        case .mac: return String(localized: "Se mezcla con el micrófono de la Mac en las grabaciones. PhoneVision no se captura a sí misma.")
+        case .none: return String(localized: "Las grabaciones llevarán solo el audio de la pantalla.")
         case .phone:
             return audio.screenAudioActive
-                ? "Se mezcla con el micrófono del iPhone en las grabaciones."
-                : "Se mezclará con el micrófono del iPhone cuando el iPhone envíe audio (actívalo arriba, en «Micrófono del iPhone»)."
+                ? String(localized: "Se mezcla con el micrófono del iPhone en las grabaciones.")
+                : String(localized: "Se mezclará con el micrófono del iPhone cuando el iPhone envíe audio (actívalo arriba, en «Micrófono del iPhone»).")
         }
     }
 }

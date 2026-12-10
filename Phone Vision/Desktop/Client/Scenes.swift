@@ -151,7 +151,7 @@ final class Scenes: ObservableObject {
         guard !missing.isEmpty else { apply(s); return }
         if missing.contains(.mac) {
             guard let cams = macCameras, cams.openDefault(makeMain: false) else {
-                message = "«\(s.name)» necesita una cámara de la Mac y no hay ninguna"
+                message = String(localized: "«\(s.name.loc)» necesita una cámara de la Mac y no hay ninguna")
                 return
             }
         }
@@ -164,7 +164,7 @@ final class Scenes: ObservableObject {
                 guard !(await screen.ensureRunning(makeMain: false)) else { return }
                 guard let self, self.pending?.id == s.id else { return }
                 self.pending = nil
-                self.message = "«\(s.name)»: \(screen.error ?? "no se pudo capturar la pantalla")"
+                self.message = String(localized: "«\(s.name.loc)»: \(screen.error ?? "no se pudo capturar la pantalla")")
             }
         }
     }

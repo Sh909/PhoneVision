@@ -83,7 +83,7 @@ struct PhoneRootView: View {
                 LabeledContent("Codificador", value: String(format: "%.0f fps · %.1f Mbps", server.state.encoderFps,
                                                             Double(server.state.bitrateBps) / 1_000_000))
                 if server.state.droppedFrames > 0 { LabeledContent("Descartados", value: "\(server.state.droppedFrames)") }
-                LabeledContent("Micrófono", value: server.state.audioOn ? "Enviando a la Mac" : "Apagado")
+                LabeledContent("Micrófono", value: server.state.audioOn ? String(localized: "Enviando a la Mac") : String(localized: "Apagado"))
                 LabeledContent("Temperatura", value: DeviceThermal.label())
             }
             if server.state.stream != nil {
@@ -108,17 +108,17 @@ struct PhoneRootView: View {
 
     private var statusTitle: String {
         if let peer = server.state.peerName {
-            return server.state.stream != nil ? "Transmitiendo a \(peer)" : "Conectado a \(peer)"
+            return server.state.stream != nil ? String(localized: "Transmitiendo a \(peer)") : String(localized: "Conectado a \(peer)")
         }
-        return "Esperando conexión"
+        return String(localized: "Esperando conexión")
     }
 
     private var statusSubtitle: String {
-        if let t = server.state.peerTransport { return "Por \(t)" }
+        if let t = server.state.peerTransport { return String(localized: "Por \(t)") }
         var ways: [String] = []
-        if server.state.usbListening { ways.append("cable USB") }
+        if server.state.usbListening { ways.append(String(localized: "cable USB")) }
         if server.state.wifiListening { ways.append("Wi-Fi") }
-        return ways.isEmpty ? "Sin conexiones activas" : "Abre PhoneVision en la Mac (\(ways.joined(separator: " o ")))"
+        return ways.isEmpty ? String(localized: "Sin conexiones activas") : String(localized: "Abre PhoneVision en la Mac (\(ways.joined(separator: String(localized: " o "))))")
     }
 
     private var statusSymbol: String {
@@ -183,10 +183,10 @@ struct PhoneRootView: View {
 
     private var wifiDetail: String {
         if let e = server.state.wifiError { return e }
-        if !server.state.wifiListening { return "Iniciando…" }
+        if !server.state.wifiListening { return String(localized: "Iniciando…") }
         // 169.254.x.x is a link-local address (the cable, not the Wi-Fi network): not useful here.
         let ips = server.state.addresses.filter { !$0.hasPrefix("169.254.") }.map { "\($0):\(WireProtocol.wifiPort)" }
-        return ips.isEmpty ? "Sin red Wi-Fi" : ips.joined(separator: ", ")
+        return ips.isEmpty ? String(localized: "Sin red Wi-Fi") : ips.joined(separator: ", ")
     }
 
     private var optionsSection: some View {
@@ -206,6 +206,18 @@ struct PhoneRootView: View {
                         server.republishName()
                     }
             }
+            // iOS keeps a language per app (it appears once the app has more than one).
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } label: {
+                LabeledContent("Idioma") {
+                    HStack(spacing: 4) {
+                        Text(Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "es")?.capitalized ?? "")
+                        Image(systemName: "arrow.up.forward.app")
+                    }
+                }
+            }
+            .accessibilityHint("Abre los Ajustes del iPhone para elegir el idioma de PhoneVision")
         }
     }
 

@@ -36,7 +36,7 @@ final class MacCameras: ObservableObject {
         refresh()
         if let id = activeID, !devices.contains(where: { $0.id == id }) {
             stop()
-            error = "La cámara se desconectó: vuelve la imagen del iPhone"
+            error = String(localized: "La cámara se desconectó: vuelve la imagen del iPhone")
         }
     }
 
@@ -123,16 +123,16 @@ final class MacCameras: ObservableObject {
     private func refreshSystemEffects() {
         guard let id = activeID, let d = AVCaptureDevice(uniqueID: id) else { systemEffects = []; return }
         var list: [String] = []
-        if d.isStudioLightActive { list.append("Luz de estudio") }
-        if d.isPortraitEffectActive { list.append("Retrato") }
-        if d.isBackgroundReplacementActive { list.append("Fondo") }
-        if d.isCenterStageActive { list.append("Encuadre centrado") }
+        if d.isStudioLightActive { list.append(String(localized: "Luz de estudio")) }
+        if d.isPortraitEffectActive { list.append(String(localized: "Retrato")) }
+        if d.isBackgroundReplacementActive { list.append(String(localized: "Fondo")) }
+        if d.isCenterStageActive { list.append(String(localized: "Encuadre centrado")) }
         if list != systemEffects {
             systemEffects = list
             Log.info("macOS video effects on \(d.localizedName): \(list.isEmpty ? "none" : list.joined(separator: ", "))")
         }
     }
 
-    private static let deniedText = "PhoneVision no tiene permiso para la cámara: actívalo en Ajustes del Sistema → Privacidad y seguridad → Cámara"
+    private static let deniedText = String(localized: "PhoneVision no tiene permiso para la cámara: actívalo en Ajustes del Sistema → Privacidad y seguridad → Cámara")
 }
 #endif

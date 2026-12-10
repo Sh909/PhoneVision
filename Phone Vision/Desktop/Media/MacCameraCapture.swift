@@ -49,16 +49,16 @@ final class MacCameraCapture: NSObject, @unchecked Sendable, AVCaptureVideoDataO
     /// Blocks while the camera opens (call off the main thread). Prefers 1080p at 30 fps.
     func start(deviceID id: String) throws {
         stop()
-        guard let device = AVCaptureDevice(uniqueID: id) else { throw TransportError("La cámara ya no está conectada") }
+        guard let device = AVCaptureDevice(uniqueID: id) else { throw TransportError(String(localized: "La cámara ya no está conectada")) }
         let input: AVCaptureDeviceInput
         do { input = try AVCaptureDeviceInput(device: device) } catch {
-            throw TransportError("No se pudo abrir \(device.localizedName): \(error.localizedDescription)")
+            throw TransportError(String(localized: "No se pudo abrir \(device.localizedName): \(error.localizedDescription)"))
         }
         session.beginConfiguration()
         session.inputs.forEach { session.removeInput($0) }
         guard session.canAddInput(input) else {
             session.commitConfiguration()
-            throw TransportError("No se pudo usar \(device.localizedName)")
+            throw TransportError(String(localized: "No se pudo usar \(device.localizedName)"))
         }
         session.addInput(input)
         if session.outputs.isEmpty {

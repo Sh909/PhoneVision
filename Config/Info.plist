@@ -8,6 +8,13 @@
 	<array>
 		<string>_phonevision._tcp</string>
 	</array>
+	<!-- Languages the app is translated into (Spanish is the source, so it has no .lproj of
+	     its own): without this, a Spanish user with English second in the list got English. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>es</string>
+		<string>en</string>
+	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

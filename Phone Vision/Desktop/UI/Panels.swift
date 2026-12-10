@@ -11,7 +11,7 @@ struct Card<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title.loc.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 10) { content }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -151,7 +151,7 @@ struct FolderRow: View {
 
     var body: some View {
         HStack {
-            Text(title)
+            Text(title.loc)
             Text(url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle)
             Spacer()
@@ -346,25 +346,25 @@ struct CameraPanel: View {
 
     private func stabName(_ m: Stabilization) -> String {
         switch m {
-        case .off: return "Apagada"
-        case .standard: return "Estándar"
-        case .cinematic: return "Cinematográfica"
-        case .cinematicExtended: return "Cinematográfica extendida"
-        case .cinematicExtendedEnhanced: return "Extendida mejorada"
-        case .lowLatency: return "Baja latencia"
+        case .off: return String(localized: "Apagada")
+        case .standard: return String(localized: "Estándar")
+        case .cinematic: return String(localized: "Cinematográfica")
+        case .cinematicExtended: return String(localized: "Cinematográfica extendida")
+        case .cinematicExtendedEnhanced: return String(localized: "Extendida mejorada")
+        case .lowLatency: return String(localized: "Baja latencia")
         }
     }
 
     private func wbName(_ w: WhiteBalance) -> String {
         switch w {
-        case .auto: return "Automático"
-        case .daylight: return "Luz de día"
-        case .cloudy: return "Nublado"
-        case .incandescent: return "Incandescente"
-        case .fluorescent: return "Fluorescente"
-        case .shade: return "Sombra"
-        case .twilight: return "Crepúsculo"
-        case .warmFluorescent: return "Fluorescente cálida"
+        case .auto: return String(localized: "Automático")
+        case .daylight: return String(localized: "Luz de día")
+        case .cloudy: return String(localized: "Nublado")
+        case .incandescent: return String(localized: "Incandescente")
+        case .fluorescent: return String(localized: "Fluorescente")
+        case .shade: return String(localized: "Sombra")
+        case .twilight: return String(localized: "Crepúsculo")
+        case .warmFluorescent: return String(localized: "Fluorescente cálida")
         case .manual: return "Manual (Kelvin)"
         }
     }
@@ -374,7 +374,7 @@ struct CameraPanel: View {
         case AfState.passiveScan, AfState.activeScan: return "enfocando"
         case AfState.passiveFocused, AfState.focusedLocked: return "enfocado"
         case AfState.notFocusedLocked, AfState.passiveUnfocused: return "desenfocado"
-        default: return "AF inactivo"
+        default: return String(localized: "AF inactivo")
         }
     }
 }
@@ -400,7 +400,7 @@ struct LabeledSlider: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title).lineLimit(1)
+                Text(title.loc).lineLimit(1)
                 Spacer(minLength: 8)
                 Text(format(shown))
                     .font(.body.monospacedDigit())
@@ -482,7 +482,7 @@ struct CapturePanel: View {
     @ViewBuilder private var recordMacCard: some View {
         let cap = client.capture
         Card(title: client.mainSource == .screen ? "Grabar en la Mac (lo que se ve)" : client.videoSource != .phone ? "Grabar en la Mac (cámara de la Mac)"
-             : DesktopModel.shared.background.active ? "Grabar en la Mac (con el fondo)" : "Grabar en la Mac (sin recodificar)") {
+             : DesktopModel.shared.background.active ? String(localized: "Grabar en la Mac (con el fondo)") : String(localized: "Grabar en la Mac (sin recodificar)")) {
             if let r = cap.pcRecording {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text("● \(elapsed(r.startedAt)) · \(ByteCountFormatter.string(fromByteCount: r.bytes, countStyle: .file))")
@@ -652,7 +652,7 @@ struct AudioFiltersCard: View {
                     let m = sources.mixer.micMeter
                     VStack(alignment: .leading, spacing: 4) {
                         LevelBar(db: m.level)
-                        Text(String(format: "Salida %@ · reducción %.0f dB", m.level > -100 ? String(format: "%.0f dB", m.level) : "silencio", m.reduction))
+                        Text(String(format: String(localized: "Salida %@ · reducción %.0f dB"), m.level > -100 ? String(format: String(localized: "%.0f dB"), m.level) : String(localized: "silencio"), m.reduction))
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
                 }
@@ -696,9 +696,9 @@ struct AudioFiltersCard: View {
 
     private var modeName: String {
         switch micMode {
-        case .voiceIsolation: return "aislamiento de voz"
+        case .voiceIsolation: return String(localized: "aislamiento de voz")
         case .wideSpectrum: return "espectro amplio"
-        default: return "estándar"
+        default: return String(localized: "estándar")
         }
     }
 
@@ -722,7 +722,7 @@ struct ReplayCard: View {
                     EqualSegments(options: ReplayController.choices, selection: $replay.seconds) { $0 < 60 ? "\($0) s" : "\($0 / 60) min" }
                 }
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(String(format: "En memoria: %.0f s de %d", min(replay.heldSeconds, Double(replay.seconds)), replay.seconds))
+                    Text(String(format: String(localized: "En memoria: %.0f s de %d"), min(replay.heldSeconds, Double(replay.seconds)), replay.seconds))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 Button {

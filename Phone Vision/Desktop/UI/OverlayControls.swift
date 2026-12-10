@@ -39,13 +39,13 @@ struct OverlayRow: View {
     }
 
     private var status: String {
-        guard o.visible else { return "Oculta" }
+        guard o.visible else { return String(localized: "Oculta") }
         var parts: [String] = []
         if let list = o.scenes {
-            parts.append(list.count == 1 ? "1 escena" : "\(list.count) escenas")
-            if !images.isShown(o) { parts.append("no en esta escena") }
+            parts.append(list.count == 1 ? String(localized: "1 escena") : String(localized: "\(list.count) escenas"))
+            if !images.isShown(o) { parts.append(String(localized: "no en esta escena")) }
         } else {
-            parts.append("Todas las escenas")
+            parts.append(String(localized: "Todas las escenas"))
         }
         if o.locked { parts.append("bloqueada") }
         if !o.isText && images.isAnimated(o.id) { parts.append("animada") }
@@ -126,7 +126,7 @@ struct OverlayControls: View {
                             }
                         })) {
                         HStack(spacing: 4) {
-                            Text(s.name)
+                            Text(s.name.loc)
                             if scenes.currentSceneID() == s.id {
                                 Text("· en pantalla").foregroundStyle(.secondary)
                             }

@@ -32,6 +32,11 @@ struct DesktopCommands: Commands {
             Divider()
             Button("Desconectar") { DesktopModel.shared.disconnect() }.keyboardShortcut("d")
         }
+        // Help › the guide, in the Settings window (macOS's own help book is not used).
+        CommandGroup(replacing: .help) {
+            OpenSettingsButton(tab: .guide) { Text("Guía de PhoneVision") }
+                .keyboardShortcut("?", modifiers: .command)
+        }
     }
 }
 
@@ -40,14 +45,33 @@ struct DesktopRootView: View {
     @ObservedObject private var client = DesktopModel.shared.client
     @AppStorage("pv.ui.tab") private var tab: InspectorTab = .sources
     @State private var showInspector = true
+    /// Our own sidebar button (with a short label, so it fits beside the gear in any language).
+    @State private var columns: NavigationSplitViewVisibility = .all
 
 
     static let inspectorWidth: CGFloat = 340
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             DeviceSidebar(model: model, client: model.client, macCameras: model.macCameras)
-                .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
+                // The content's own minimum too: without the system sidebar button the column
+                // opened narrower than its minimum on the first launch.
+                .frame(minWidth: 250)
+                .navigationSplitViewColumnWidth(min: 250, ideal: 260, max: 340)
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    // Language, guide and the rest of the settings, next to the sidebar button.
+                    // Only while the sidebar shows: hidden, they would pile up in the overflow menu.
+                    if columns != .detailOnly {
+                        ToolbarItemGroup {
+                            settingsButton
+                            Button { withAnimation { columns = .detailOnly } } label: {
+                                Label("Ocultar", systemImage: "sidebar.left")
+                            }
+                            .help("Ocultar la barra lateral (⌃⌘S)")
+                        }
+                    }
+                }
         } detail: {
             VStack(spacing: 0) {
                 if model.studio.enabled {
@@ -80,7 +104,7 @@ struct DesktopRootView: View {
                         }
                         Divider()
                         // Set once and rarely touched: in the Settings window.
-                        SettingsLink {
+                        OpenSettingsButton(tab: .stream) {
                             Label("Calidad de transmisión, carpetas y atajos…", systemImage: "gearshape")
                                 .font(.callout)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -96,6 +120,16 @@ struct DesktopRootView: View {
         .navigationTitle(client.phoneName.map { "PhoneVision — \($0)" } ?? "PhoneVision")
         .navigationSubtitle(ProfileSubtitle.text(model.profiles))
         .toolbar {
+            // With the sidebar hidden, its buttons move to the start of the window's toolbar.
+            if columns == .detailOnly {
+                ToolbarItemGroup(placement: .navigation) {
+                    Button { withAnimation { columns = .all } } label: {
+                        Label("Barra lateral", systemImage: "sidebar.left")
+                    }
+                    .help("Mostrar la barra lateral (⌃⌘S)")
+                    settingsButton
+                }
+            }
             ToolbarItemGroup {
                 Button { client.takePhoto(destination: .desktop, burst: 1, timerSeconds: 0) } label: {
                     Label("Foto", systemImage: "camera")
@@ -148,6 +182,15 @@ struct DesktopRootView: View {
     }
 }
 
+extension DesktopRootView {
+    private var settingsButton: some View {
+        OpenSettingsButton(tab: .general) {
+            Label("Ajustes", systemImage: "gearshape")
+        }
+        .help("Ajustes: idioma, guía de uso, calidad, carpetas y atajos (⌘,)")
+    }
+}
+
 /// "Perfil": switch between complete studio setups, create, rename, duplicate, delete.
 struct ProfilesMenu: View {
     @ObservedObject var profiles: Profiles
@@ -161,53 +204,53 @@ struct ProfilesMenu: View {
                     guard let p = profiles.profiles.first(where: { $0.id == id }) else { return }
                     if let why = profiles.blockedReason { Self.inform(why) } else { profiles.switchTo(p) }
                 })) {
-                ForEach(profiles.profiles) { p in Text(p.name).tag(Optional(p.id)) }
+                ForEach(profiles.profiles) { p in Text(p.name.loc).tag(Optional(p.id)) }
             }
             .pickerStyle(.inline)
             Divider()
             Button("Nuevo perfil (copia del actual)…") {
                 if let why = profiles.blockedReason { Self.inform(why); return }
-                if let n = Self.askName("Nuevo perfil", detail: "Empieza como copia de «\(profiles.current?.name ?? "")».", initial: "") {
+                if let n = Self.askName(String(localized: "Nuevo perfil"), detail: String(localized: "Empieza como copia de «\(profiles.current?.name.loc ?? "")»."), initial: "") {
                     profiles.create(name: n, empty: false)
                 }
             }
             Button("Nuevo perfil vacío…") {
                 if let why = profiles.blockedReason { Self.inform(why); return }
-                if let n = Self.askName("Nuevo perfil vacío", detail: "Empieza con las escenas y ajustes predeterminados, sin imágenes ni textos.", initial: "") {
+                if let n = Self.askName(String(localized: "Nuevo perfil vacío"), detail: String(localized: "Empieza con las escenas y ajustes predeterminados, sin imágenes ni textos."), initial: "") {
                     profiles.create(name: n, empty: true)
                 }
             }
             if let c = profiles.current {
-                Button("Renombrar «\(c.name)»…") {
-                    if let n = Self.askName("Renombrar perfil", detail: "", initial: c.name) { profiles.rename(c, to: n) }
+                Button("Renombrar «\(c.name.loc)»…") {
+                    if let n = Self.askName(String(localized: "Renombrar perfil"), detail: "", initial: c.name.loc) { profiles.rename(c, to: n) }
                 }
-                Button("Duplicar «\(c.name)»") { profiles.duplicate(c) }
+                Button("Duplicar «\(c.name.loc)»") { profiles.duplicate(c) }
             }
             if profiles.profiles.count > 1 {
                 Menu("Eliminar") {
                     ForEach(profiles.profiles.filter { $0.id != profiles.currentID }) { p in
-                        Button(p.name) {
-                            if Self.confirm("¿Eliminar el perfil «\(p.name)»?", detail: "No se puede deshacer.") { profiles.delete(p) }
+                        Button(p.name.loc) {
+                            if Self.confirm(String(localized: "¿Eliminar el perfil «\(p.name.loc)»?"), detail: String(localized: "No se puede deshacer.")) { profiles.delete(p) }
                         }
                     }
                 }
             }
         } label: {
-            Label(profiles.current?.name ?? "Perfil", systemImage: "person.crop.rectangle.stack")
+            Label(profiles.current?.name.loc ?? String(localized: "Perfil"), systemImage: "person.crop.rectangle.stack")
         }
         .help("Perfil: todo el estudio (escenas, imágenes, textos, audio, directo). Se guarda solo al cambiar.")
     }
 
     static func askName(_ title: String, detail: String, initial: String) -> String? {
         let alert = NSAlert()
-        alert.messageText = title
+        alert.messageText = title.loc
         alert.informativeText = detail
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.stringValue = initial
-        field.placeholderString = "Nombre (p. ej. Clase)"
+        field.placeholderString = String(localized: "Nombre (p. ej. Clase)")
         alert.accessoryView = field
-        alert.addButton(withTitle: "Aceptar")
-        alert.addButton(withTitle: "Cancelar")
+        alert.addButton(withTitle: String(localized: "Aceptar"))
+        alert.addButton(withTitle: String(localized: "Cancelar"))
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let n = field.stringValue.trimmingCharacters(in: .whitespaces)
@@ -216,7 +259,7 @@ struct ProfilesMenu: View {
 
     static func inform(_ text: String) {
         let alert = NSAlert()
-        alert.messageText = text
+        alert.messageText = text.loc
         alert.runModal()
     }
 
@@ -224,8 +267,8 @@ struct ProfilesMenu: View {
         let alert = NSAlert()
         alert.messageText = text
         alert.informativeText = detail
-        alert.addButton(withTitle: "Eliminar")
-        alert.addButton(withTitle: "Cancelar")
+        alert.addButton(withTitle: String(localized: "Eliminar"))
+        alert.addButton(withTitle: String(localized: "Cancelar"))
         alert.buttons.first?.hasDestructiveAction = true
         return alert.runModal() == .alertFirstButtonReturn
     }
@@ -241,7 +284,7 @@ struct StatusIcon: View {
 
     var body: some View {
         Label {
-            Text(title)
+            Text(title.loc)
         } icon: {
             Image(systemName: symbol)
                 .symbolRenderingMode(.monochrome)
@@ -304,7 +347,7 @@ struct InspectorTabBar: View, Equatable {
             ForEach(tabs) { t in
                 let selected = t == selection
                 Button { selection = t } label: {
-                    Text(t.rawValue)
+                    Text(t.rawValue.loc)
                         .font(.callout)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 22)
@@ -313,7 +356,7 @@ struct InspectorTabBar: View, Equatable {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(t.rawValue)
+                .accessibilityLabel(t.rawValue.loc)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
         }
@@ -370,7 +413,7 @@ struct DeviceSidebar: View {
                     DeviceRow(symbol: d.kind == "Integrada" ? "laptopcomputer" : "web.camera", title: d.name,
                               subtitle: macCameras.startingID == d.id ? "Abriendo…" : d.kind,
                               current: macCameras.activeID == d.id, enabled: macCameras.startingID == nil,
-                              actionTitle: "Usar") { macCameras.use(d) }
+                              actionTitle: String(localized: "Usar")) { macCameras.use(d) }
                 }
                 if macCameras.activeID != nil {
                     if !macCameras.systemEffects.isEmpty {
@@ -389,7 +432,7 @@ struct DeviceSidebar: View {
                 }
                 ForEach(model.iphones) { d in
                     let t = ConnectTarget.iphoneUsb(d)
-                    DeviceRow(symbol: "iphone", title: model.label(d), subtitle: "Cable USB",
+                    DeviceRow(symbol: "iphone", title: model.label(d), subtitle: String(localized: "Cable USB"),
                               current: model.isCurrent(t)) { model.connect(t, label: model.label(d)) }
                 }
             }
@@ -443,7 +486,7 @@ struct DeviceRow: View {
     let subtitle: String
     let current: Bool
     var enabled = true
-    var actionTitle = "Conectar"
+    var actionTitle = String(localized: "Conectar")
     let connect: () -> Void
 
     var body: some View {
@@ -452,7 +495,7 @@ struct DeviceRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).lineLimit(1).fontWeight(current ? .semibold : .regular)
                 // In use: said in words too, not only with the green colour.
-                Text(current ? "En uso · \(subtitle)" : subtitle).font(.caption)
+                (current ? Text("En uso · \(subtitle.loc)") : Text(subtitle.loc)).font(.caption)
                     .foregroundStyle(current ? Color.green : Color.secondary).lineLimit(1)
             }
             Spacer()
@@ -460,7 +503,7 @@ struct DeviceRow: View {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     .accessibilityLabel("En uso")
             } else {
-                Button(actionTitle, action: connect).buttonStyle(.borderless).disabled(!enabled)
+                Button(actionTitle.loc, action: connect).buttonStyle(.borderless).disabled(!enabled)
             }
         }
     }
@@ -522,7 +565,7 @@ struct PreviewArea: View {
                 }
                 Spacer()
                 if let n = client.notice ?? client.capture.message {
-                    Text(n).font(.callout).padding(.horizontal, 12).padding(.vertical, 7)
+                    Text(n.loc).font(.callout).padding(.horizontal, 12).padding(.vertical, 7)
                         .background(.regularMaterial, in: Capsule())
                         .onTapGesture { client.notice = nil; client.capture.message = nil }
                         .padding(.bottom, 12)
@@ -551,7 +594,7 @@ struct PreviewArea: View {
                 Text(phaseText).font(.title3)
             }
             if let e = client.error {
-                Text(e).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 420)
+                Text(e.loc).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 420)
             }
             // Working without an iPhone: the Mac's own camera is one click away.
             if !macCameras.devices.isEmpty {
@@ -575,12 +618,12 @@ struct PreviewArea: View {
     }
 
     private var phaseText: String {
-        let who = client.phoneName ?? client.targetLabel ?? "el iPhone"
+        let who = client.phoneName ?? client.targetLabel ?? String(localized: "el iPhone")
         switch client.phase {
-        case .connecting: return "Conectando con \(who)…"
-        case .reconnecting: return "Reconectando con \(who)…"
-        case .pairing: return "Emparejando con \(who)…"
-        case .connected: return "Conectado a \(who). Esperando video…"
+        case .connecting: return String(localized: "Conectando con \(who)…")
+        case .reconnecting: return String(localized: "Reconectando con \(who)…")
+        case .pairing: return String(localized: "Emparejando con \(who)…")
+        case .connected: return String(localized: "Conectado a \(who). Esperando video…")
         default: return ""
         }
     }
@@ -635,7 +678,7 @@ struct StatsOverlay: View {
             if let st = client.stream {
                 Text("\(st.width)×\(st.height) · \(st.codec == .h264 ? "H.264" : "H.265") · \(client.transport?.rawValue ?? "")")
             }
-            Text(String(format: "%.0f fps recibidos · %.0f mostrados · %.1f Mbps", s.receivedFps, s.displayedFps, Double(s.bitrateBps) / 1e6))
+            Text(String(format: String(localized: "%.0f fps recibidos · %.0f mostrados · %.1f Mbps"), s.receivedFps, s.displayedFps, Double(s.bitrateBps) / 1e6))
             Text("Latencia \(ms(s.latencyMs)) (iPhone \(ms(s.phoneLatencyMs)), red \(ms(s.networkLatencyMs))) · RTT \(ms(s.rttMs))")
             if s.droppedPackets > 0 { Text("Descartados: \(s.droppedPackets)") }
             if let p = s.phone {
@@ -664,11 +707,11 @@ struct StatsOverlay: View {
 
     private func thermal(_ s: Int) -> String {
         switch s {
-        case 0: return "temperatura normal"
-        case 1, 2: return "tibio"
-        case 3: return "caliente"
-        case 4...: return "muy caliente"
-        default: return "temperatura ?"
+        case 0: return String(localized: "temperatura normal")
+        case 1, 2: return String(localized: "tibio")
+        case 3: return String(localized: "caliente")
+        case 4...: return String(localized: "muy caliente")
+        default: return String(localized: "temperatura ?")
         }
     }
 }
@@ -676,6 +719,6 @@ struct StatsOverlay: View {
 
 #if os(macOS)
 enum ProfileSubtitle {
-    @MainActor static func text(_ p: Profiles) -> String { p.profiles.count > 1 ? "Perfil: \(p.current?.name ?? "")" : "" }
+    @MainActor static func text(_ p: Profiles) -> String { p.profiles.count > 1 ? String(localized: "Perfil: \(p.current?.name.loc ?? "")") : "" }
 }
 #endif

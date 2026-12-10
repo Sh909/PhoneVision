@@ -138,7 +138,7 @@ final class AudioSources: ObservableObject {
         updateMixer()
         guard source == .mac else { stopMic(); return }
         if running && !restart { return }
-        guard let mic = selected else { error = "No hay ningún micrófono en la Mac"; stopMic(); return }
+        guard let mic = selected else { error = String(localized: "No hay ningún micrófono en la Mac"); stopMic(); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
         case .notDetermined:
@@ -174,6 +174,6 @@ final class AudioSources: ObservableObject {
         queue.async { capture.stop() }
     }
 
-    private static let deniedText = "PhoneVision no tiene permiso para el micrófono: actívalo en Ajustes del Sistema → Privacidad y seguridad → Micrófono"
+    private static let deniedText = String(localized: "PhoneVision no tiene permiso para el micrófono: actívalo en Ajustes del Sistema → Privacidad y seguridad → Micrófono")
 }
 #endif

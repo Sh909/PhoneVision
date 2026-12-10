@@ -180,7 +180,7 @@ final class ScreenSource: ObservableObject {
             guard let a = w.owningApplication, seen.insert(a.processID).inserted else { return nil }
             let count = normal.filter { $0.owningApplication?.processID == a.processID }.count
             return ScreenTarget(id: "a\(a.processID)", kind: .app, title: a.applicationName,
-                                subtitle: count == 1 ? "1 ventana" : "\(count) ventanas",
+                                subtitle: count == 1 ? String(localized: "1 ventana") : String(localized: "\(count) ventanas"),
                                 bundleID: a.bundleIdentifier, pid: a.processID, displayID: nil, windowTitle: nil)
         }.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
@@ -246,7 +246,7 @@ final class ScreenSource: ObservableObject {
     func savePreset(name: String) {
         guard let client else { return }
         let n = name.trimmingCharacters(in: .whitespaces)
-        let preset = ScreenPreset(name: n.isEmpty ? "Configuración \(presets.count + 1)" : n, screen: settings, pip: client.pip)
+        let preset = ScreenPreset(name: n.isEmpty ? String(localized: "Configuración \(presets.count + 1)") : n, screen: settings, pip: client.pip)
         if let i = presets.firstIndex(where: { $0.name == preset.name }) {
             presets[i].screen = preset.screen
             presets[i].pip = preset.pip
@@ -277,12 +277,12 @@ final class ScreenSource: ObservableObject {
         case .window: if let t = p.screen.windowTitle, !t.isEmpty { parts.append(t) }
         case .app: if let b = p.screen.appBundleID { parts.append(b.components(separatedBy: ".").last ?? b) }
         }
-        if p.screen.crop != nil { parts.append(String(format: "zoom %.1f×", p.screen.zoom)) }
+        if p.screen.crop != nil { parts.append(String(format: String(localized: "zoom %.1f×"), p.screen.zoom)) }
         if p.pip.enabled {
             let cam = p.pip.source?.label ?? "cámara"
             parts.append(p.pip.cutout ? "\(cam) recortado" : "\(cam) en recuadro")
         }
-        if p.screen.audio { parts.append("con audio") }
+        if p.screen.audio { parts.append(String(localized: "con audio")) }
         return parts.joined(separator: " · ")
     }
 
@@ -317,7 +317,7 @@ final class ScreenSource: ObservableObject {
         error = nil
         await refresh()
         guard permission == .granted, let c = content else {
-            if permission != .granted { error = "PhoneVision necesita el permiso de grabación de pantalla" }
+            if permission != .granted { error = String(localized: "PhoneVision necesita el permiso de grabación de pantalla") }
             return false
         }
         do {
@@ -422,11 +422,11 @@ final class ScreenSource: ObservableObject {
         guard running else { return }
         // ScreenCaptureKit only says "stopped": name what most likely went away.
         var text = reason
-        if reason == "La captura se detuvo" || reason == "Ya no existe lo que se estaba capturando" {
+        if reason == ScreenCapture.stoppedText || reason == ScreenCapture.goneText {
             switch settings.kind {
-            case .window: text = "Se cerró la ventana «\(activeName ?? "")»"
-            case .app: text = "Se cerró la aplicación «\(activeName ?? "")»"
-            case .display: text = "Se desconectó la pantalla «\(activeName ?? "")»"
+            case .window: text = String(localized: "Se cerró la ventana «\(activeName ?? "")»")
+            case .app: text = String(localized: "Se cerró la aplicación «\(activeName ?? "")»")
+            case .display: text = String(localized: "Se desconectó la pantalla «\(activeName ?? "")»")
             }
         }
         running = false
@@ -436,7 +436,7 @@ final class ScreenSource: ObservableObject {
         watchTimer = nil
         client?.screenClosed()
         error = text
-        client?.notice = "Captura de pantalla: \(text)"
+        client?.notice = String(localized: "Captura de pantalla: \(text)")
         Task { await refresh() }
     }
 
@@ -455,11 +455,11 @@ final class ScreenSource: ObservableObject {
         content = c
         switch settings.kind {
         case .display:
-            if !c.displays.contains(where: { $0.displayID == activeDisplayID }) { lost("Se desconectó la pantalla") }
+            if !c.displays.contains(where: { $0.displayID == activeDisplayID }) { lost(String(localized: "Se desconectó la pantalla")) }
         case .window:
-            if !c.windows.contains(where: { $0.windowID == activeWindowID }) { lost("Se cerró la ventana") }
+            if !c.windows.contains(where: { $0.windowID == activeWindowID }) { lost(String(localized: "Se cerró la ventana")) }
         case .app:
-            if !c.applications.contains(where: { $0.bundleIdentifier == settings.appBundleID }) { lost("Se cerró la aplicación") }
+            if !c.applications.contains(where: { $0.bundleIdentifier == settings.appBundleID }) { lost(String(localized: "Se cerró la aplicación")) }
         }
     }
 
@@ -475,16 +475,16 @@ final class ScreenSource: ObservableObject {
         switch settings.kind {
         case .display:
             guard let disp = c.displays.first(where: { $0.displayID == settings.displayID }) ?? mainDisplay else {
-                throw TransportError("No hay ninguna pantalla para capturar")
+                throw TransportError(String(localized: "No hay ninguna pantalla para capturar"))
             }
             activeDisplayID = disp.displayID
-            let name = Self.displayNames()[disp.displayID] ?? "Pantalla"
+            let name = Self.displayNames()[disp.displayID] ?? String(localized: "Pantalla")
             return (SCContentFilter(display: disp, excludingApplications: own, exceptingWindows: []), name)
         case .window:
             let candidates = Self.captureableWindows(c, excluding: me).filter { $0.owningApplication?.bundleIdentifier == settings.windowBundleID }
             guard let w = candidates.first(where: { ($0.title ?? "") == (settings.windowTitle ?? "") })
                     ?? candidates.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else {
-                throw TransportError("No se encuentra la ventana elegida: elige otra")
+                throw TransportError(String(localized: "No se encuentra la ventana elegida: elige otra"))
             }
             activeWindowID = w.windowID
             let app = w.owningApplication?.applicationName ?? ""
@@ -492,19 +492,19 @@ final class ScreenSource: ObservableObject {
             return (SCContentFilter(desktopIndependentWindow: w), title)
         case .app:
             guard let app = c.applications.first(where: { $0.bundleIdentifier == settings.appBundleID }) else {
-                throw TransportError("La aplicación elegida no está abierta: elige otra")
+                throw TransportError(String(localized: "La aplicación elegida no está abierta: elige otra"))
             }
             // The display where most of the app is (its largest window), else the main one.
             let appWindows = c.windows.filter { $0.owningApplication?.processID == app.processID && $0.windowLayer == 0 }
             guard !appWindows.isEmpty else {
-                throw TransportError("«\(app.applicationName)» no tiene ventanas abiertas: abre una o elige otra aplicación")
+                throw TransportError(String(localized: "«\(app.applicationName)» no tiene ventanas abiertas: abre una o elige otra aplicación"))
             }
             let biggest = appWindows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
             let disp = biggest.flatMap { w in
                 c.displays.max(by: { $0.frame.intersection(w.frame).width * $0.frame.intersection(w.frame).height
                                      < $1.frame.intersection(w.frame).width * $1.frame.intersection(w.frame).height })
             } ?? mainDisplay
-            guard let disp else { throw TransportError("No hay ninguna pantalla para capturar") }
+            guard let disp else { throw TransportError(String(localized: "No hay ninguna pantalla para capturar")) }
             activeDisplayID = disp.displayID
             return (SCContentFilter(display: disp, including: [app], exceptingWindows: []), app.applicationName)
         }

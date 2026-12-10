@@ -68,23 +68,50 @@ struct OutputsPanel: View {
 
 // MARK: - Ajustes (⌘,)
 
-/// The Settings window: what is chosen once and rarely touched again.
+/// The tabs of the Settings window. Remembered, and chosen by whoever opens it (the gear in
+/// the sidebar opens General, the link under the side panel Transmisión, Help › Guía the guide).
+enum SettingsTab: String {
+    case general, stream, files, hotkeys, guide
+}
+
+/// The Settings window: what is chosen once and rarely touched again, and the guide.
 struct StudioSettingsView: View {
     @ObservedObject private var model = DesktopModel.shared
+    @AppStorage("pv.ui.settingsTab") private var tab: SettingsTab = .general
 
     var body: some View {
-        TabView {
-            Tab("Transmisión", systemImage: "dot.radiowaves.left.and.right") {
-                SettingsPage { StreamPanel(client: model.client) }
+        TabView(selection: $tab) {
+            Tab("General", systemImage: "gearshape", value: .general) {
+                SettingsPage { GeneralSettings() }.frame(width: 520, height: 520)
             }
-            Tab("Archivos", systemImage: "folder") {
-                SettingsPage { FilesSettings(client: model.client) }
+            Tab("Transmisión", systemImage: "dot.radiowaves.left.and.right", value: .stream) {
+                SettingsPage { StreamPanel(client: model.client) }.frame(width: 520, height: 600)
             }
-            Tab("Atajos", systemImage: "command") {
-                SettingsPage { HotkeysPanel(hotkeys: model.hotkeys, scenes: model.scenes) }
+            Tab("Archivos", systemImage: "folder", value: .files) {
+                SettingsPage { FilesSettings(client: model.client) }.frame(width: 520, height: 300)
+            }
+            Tab("Atajos", systemImage: "command", value: .hotkeys) {
+                SettingsPage { HotkeysPanel(hotkeys: model.hotkeys, scenes: model.scenes) }.frame(width: 520, height: 600)
+            }
+            Tab("Guía", systemImage: "book", value: .guide) {
+                GuideView().frame(width: 860, height: 640)
             }
         }
-        .frame(width: 520, height: 600)
+    }
+}
+
+/// Opens the Settings window on one tab.
+struct OpenSettingsButton<Label: View>: View {
+    let tab: SettingsTab
+    @ViewBuilder let label: Label
+    @Environment(\.openSettings) private var openSettings
+    @AppStorage("pv.ui.settingsTab") private var current: SettingsTab = .general
+
+    var body: some View {
+        Button {
+            current = tab
+            openSettings()
+        } label: { label }
     }
 }
 

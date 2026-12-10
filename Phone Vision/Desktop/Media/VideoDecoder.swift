@@ -38,7 +38,7 @@ final class VideoDecoder: @unchecked Sendable {
         let parsed = AnnexB.parse(packet.data, codec: codec)
         if !parsed.parameterSets.isEmpty && parsed.parameterSets != parameterSets {
             guard let fd = AnnexB.formatDescription(parsed.parameterSets, codec: codec) else {
-                throw TransportError("Parámetros de video inválidos")
+                throw TransportError(String(localized: "Parámetros de video inválidos"))
             }
             parameterSets = parsed.parameterSets
             try makeSession(fd)
@@ -58,7 +58,7 @@ final class VideoDecoder: @unchecked Sendable {
         if status != noErr {
             waitingForKeyframe = true
             if status == kVTInvalidSessionErr { invalidate(); parameterSets = [] }
-            throw TransportError("Error de decodificación (\(status))")
+            throw TransportError(String(localized: "Error de decodificación (\(status))"))
         }
         return true
     }

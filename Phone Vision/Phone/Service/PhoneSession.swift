@@ -105,7 +105,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
                 startCamera(previewConfig(s.config))
             }
         case .stopStream:
-            queue.async { [self] in stopCamera(reason: "Detenido por la Mac") }
+            queue.async { [self] in stopCamera(reason: String(localized: "Detenido por la Mac")) }
         case .requestKeyframe:
             camera.requestKeyframe()
         case .setCameraControls(let c):
@@ -167,7 +167,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         queue.async { [self] in
             guard let config = currentConfig, camera.recorder == nil,
                   let target = OverloadPolicy.reducedFps(current: config.fps, measured: measuredFps) else { return }
-            let msg = "El iPhone no da abasto a \(config.fps) fps; bajando a \(target) fps"
+            let msg = String(localized: "El iPhone no da abasto a \(config.fps) fps; bajando a \(target) fps")
             connection.sendControl(.error(ErrorMessage(code: .encoderFailure, message: msg, fatal: false)))
             onNotice?(msg)
             var next = config
@@ -185,7 +185,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
     func cameraInterruption(_ message: String?, resumed: Bool) {
         if let message { connection.sendControl(.error(ErrorMessage(code: .cameraUnavailable, message: message, fatal: false))) }
         if resumed {
-            connection.sendControl(.error(ErrorMessage(code: .unknown, message: "La cámara del iPhone volvió a transmitir", fatal: false)))
+            connection.sendControl(.error(ErrorMessage(code: .unknown, message: String(localized: "La cámara del iPhone volvió a transmitir"), fatal: false)))
         }
         onNotice?(message)
     }
@@ -233,7 +233,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
 
     private func updateAudioAnnouncement() {
         if audioWanted && !micAllowed() {
-            connection.sendControl(.audioStopped(AudioStopped(reason: "Falta el permiso de micrófono en el iPhone")))
+            connection.sendControl(.audioStopped(AudioStopped(reason: String(localized: "Falta el permiso de micrófono en el iPhone"))))
             audioAnnounced = false
             onAudio?(false)
             return
@@ -249,7 +249,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
             audioAnnounced = false
             onAudio?(false)
         } else if audioWanted && !running {
-            connection.sendControl(.audioStopped(AudioStopped(reason: "No se pudo abrir el micrófono del iPhone")))
+            connection.sendControl(.audioStopped(AudioStopped(reason: String(localized: "No se pudo abrir el micrófono del iPhone"))))
         }
     }
 
@@ -261,7 +261,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         if retries < Self.maxRetries || waitForCamera {
             retries += 1
             let fast = retries <= Self.maxRetries
-            let text = fast ? "\(error.message). Reintentando (\(retries)/\(Self.maxRetries))…" : "Esperando a que la cámara quede libre…"
+            let text = fast ? String(localized: "\(error.message). Reintentando (\(retries)/\(Self.maxRetries))…") : String(localized: "Esperando a que la cámara quede libre…")
             if fast || retries == Self.maxRetries + 1 {
                 connection.sendControl(.error(ErrorMessage(code: error.code, message: text, fatal: false)))
             }
@@ -326,15 +326,15 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
             lastThermalWarning = Date()
             if !thermalAuto() || camera.recorder != nil {
                 connection.sendControl(.error(ErrorMessage(code: .unknown,
-                    message: "El iPhone está muy caliente: considera bajar la resolución o los fps", fatal: false)))
+                    message: String(localized: "El iPhone está muy caliente: considera bajar la resolución o los fps"), fatal: false)))
             }
         }
         // Never restart while recording on the phone: it would split the file.
         guard thermalAuto(), camera.recorder == nil,
               let next = thermal.evaluate(status: status, current: current, requested: requested, nowMs: nowMs) else { return }
         let text = thermal.throttled
-            ? "El iPhone se está calentando: bajando a \(ThermalPolicy.describe(next))"
-            : "Temperatura normal: vuelve \(ThermalPolicy.describe(next))"
+            ? String(localized: "El iPhone se está calentando: bajando a \(ThermalPolicy.describe(next))")
+            : String(localized: "Temperatura normal: vuelve \(ThermalPolicy.describe(next))")
         connection.sendControl(.error(ErrorMessage(code: .unknown, message: text, fatal: false)))
         onNotice?(text)
         startCamera(next)
@@ -348,10 +348,10 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         let count = min(max(request.burst, 1), Self.maxBurst)
         for index in 0..<count {
             let done = DispatchSemaphore(value: 0)
-            var result: Result<CameraStreamer.Photo, Error> = .failure(CameraError(code: .unknown, message: "Sin respuesta"))
+            var result: Result<CameraStreamer.Photo, Error> = .failure(CameraError(code: .unknown, message: String(localized: "Sin respuesta")))
             camera.takePhoto { r in result = r; done.signal() }
             if done.wait(timeout: .now() + 10) == .timedOut {
-                result = .failure(CameraError(code: .unknown, message: "La cámara no respondió a tiempo"))
+                result = .failure(CameraError(code: .unknown, message: String(localized: "La cámara no respondió a tiempo")))
             }
             do {
                 let photo = try result.get()
@@ -375,7 +375,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         startCamera(previewConfig(requested))
         if camera.recorder == nil {
             recordingConfig = nil
-            connection.sendControl(.recordingStatus(RecordingStatus(active: false, error: "No se pudo iniciar la grabación en el iPhone")))
+            connection.sendControl(.recordingStatus(RecordingStatus(active: false, error: String(localized: "No se pudo iniciar la grabación en el iPhone"))))
             startCamera(requested)
         }
     }
@@ -390,7 +390,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
         connection.sendControl(.recordingStatus(RecordingStatus(
             active: false, elapsedMs: elapsed, fileId: ref?.id ?? "", name: ref?.name ?? rec?.name ?? "", sizeBytes: size,
             freeBytes: camera.storage.freeBytes(),
-            error: ref == nil ? "La grabación no produjo ningún archivo" : (rec?.error ?? ""),
+            error: ref == nil ? String(localized: "La grabación no produjo ningún archivo") : (rec?.error ?? ""),
             width: rec?.width ?? 0, height: rec?.height ?? 0, fps: rec?.fps ?? 0)))
         if let r = requestedConfig { startCamera(r) }
     }
@@ -399,7 +399,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
     private func sendFile(_ fileId: String, offset: Int64) {
         fileQueue.async { [self] in
             guard let ref = camera.storage.find(fileId) else {
-                connection.sendControl(.error(ErrorMessage(code: .badRequest, message: "El archivo ya no está disponible en el iPhone")))
+                connection.sendControl(.error(ErrorMessage(code: .badRequest, message: String(localized: "El archivo ya no está disponible en el iPhone"))))
                 return
             }
             do {
@@ -425,7 +425,7 @@ final class PhoneSession: CameraStreamerOutput, @unchecked Sendable {
                 } while true
                 if ref.deleteAfterSend { camera.storage.forget(ref.id) }
             } catch {
-                connection.sendControl(.error(ErrorMessage(code: .unknown, message: "Error enviando \(ref.name): \(error.localizedDescription)")))
+                connection.sendControl(.error(ErrorMessage(code: .unknown, message: String(localized: "Error enviando \(ref.name): \(error.localizedDescription)"))))
             }
         }
     }

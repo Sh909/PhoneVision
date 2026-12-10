@@ -43,7 +43,7 @@ final class PairingProtocol {
     init(role: Role, pin: String, phoneFingerprint: String) throws {
         guard role == .phone || role == .desktop else { throw PairingError("Role must be PHONE or DESKTOP") }
         guard pin.count == 6, pin.allSatisfy(\.isASCII), pin.allSatisfy(\.isNumber) else {
-            throw PairingError("El PIN debe tener 6 dígitos")
+            throw PairingError(String(localized: "El PIN debe tener 6 dígitos"))
         }
         self.role = role
         self.phoneFingerprint = phoneFingerprint
@@ -77,11 +77,11 @@ final class PairingProtocol {
     /// Validates the peer's key confirmation; fails when the PINs differ.
     func finish(peer: PairStep) throws {
         guard let km = keyingMaterial else { throw PairingError("round3 not done") }
-        guard peer.round == 3, peer.values.count == 1 else { throw PairingError("Mensaje de emparejamiento inesperado") }
+        guard peer.round == 3, peer.values.count == 1 else { throw PairingError(String(localized: "Mensaje de emparejamiento inesperado")) }
         do {
             try participant.validateMacTag(peer.values[0], keyingMaterial: km)
         } catch {
-            throw PairingError("PIN incorrecto")
+            throw PairingError(String(localized: "PIN incorrecto"))
         }
         var sha = SHA256()
         sha.update(data: Data("PhoneVision pairing v1".utf8))
@@ -94,7 +94,7 @@ final class PairingProtocol {
     func verifyPeerBind(_ peer: PairBind) throws {
         let peerRole: Role = role == .phone ? .desktop : .phone
         guard constantTimeEqual(peer.mac, try mac(for: peerRole)) else {
-            throw PairingError("El canal no es seguro: el certificado del iPhone no coincide (posible intermediario)")
+            throw PairingError(String(localized: "El canal no es seguro: el certificado del iPhone no coincide (posible intermediario)"))
         }
     }
 
@@ -106,13 +106,13 @@ final class PairingProtocol {
 
     private func expect(_ step: PairStep, round: Int, count: Int) throws -> [BigUInt] {
         guard step.round == round, step.values.count == count else {
-            throw PairingError("Mensaje de emparejamiento inesperado (ronda \(step.round), \(step.values.count) valores)")
+            throw PairingError(String(localized: "Mensaje de emparejamiento inesperado (ronda \(step.round), \(step.values.count) valores)"))
         }
         guard step.participantId != participant.participantId else {
-            throw PairingError("El otro extremo usa nuestra misma identidad")
+            throw PairingError(String(localized: "El otro extremo usa nuestra misma identidad"))
         }
         return try step.values.map {
-            guard let v = BigUInt.fromJava($0) else { throw PairingError("Datos de emparejamiento inválidos") }
+            guard let v = BigUInt.fromJava($0) else { throw PairingError(String(localized: "Datos de emparejamiento inválidos")) }
             return v
         }
     }
@@ -131,7 +131,7 @@ enum PairingFlow {
                         pinProvider: () async -> String?) async throws -> String {
         try await io.send(.pairStart(PairStart(desktopName: desktopName)))
         let phoneR1 = try await receiveStep(io, round: 1)
-        guard let pin = await pinProvider() else { throw PairingError("Emparejamiento cancelado") }
+        guard let pin = await pinProvider() else { throw PairingError(String(localized: "Emparejamiento cancelado")) }
         let p = try PairingProtocol(role: .desktop, pin: pin, phoneFingerprint: phoneFingerprintSeen)
         try await io.send(.pairStep(p.round1()))
         try await io.send(.pairStep(try p.round2(peer: phoneR1)))
@@ -144,10 +144,10 @@ enum PairingFlow {
         guard case .pairBind(let phoneBind) = bindMessage else { throw failure(bindMessage) }
         try p.verifyPeerBind(phoneBind)
         guard case .pairResult(let result) = try await io.receive() else {
-            throw PairingError("Respuesta de emparejamiento inesperada")
+            throw PairingError(String(localized: "Respuesta de emparejamiento inesperada"))
         }
         guard result.success, !result.authToken.isEmpty else {
-            throw PairingError(result.message.isEmpty ? "Emparejamiento rechazado" : result.message)
+            throw PairingError(result.message.isEmpty ? String(localized: "Emparejamiento rechazado") : result.message)
         }
         return result.authToken
     }
@@ -163,7 +163,7 @@ enum PairingFlow {
             try await io.send(.pairStep(try p.round3(peer: deskR2)))
             try p.finish(peer: try await receiveStep(io, round: 3))
             guard case .pairBind(let bind) = try await io.receive() else {
-                throw PairingError("Falta la confirmación del canal")
+                throw PairingError(String(localized: "Falta la confirmación del canal"))
             }
             try p.verifyPeerBind(bind)
             try await io.send(.pairBind(try p.bind()))
@@ -183,8 +183,8 @@ enum PairingFlow {
     }
 
     private static func failure(_ m: ControlMessage) -> PairingError {
-        if case .pairResult(let r) = m { return PairingError(r.message.isEmpty ? "Emparejamiento rechazado" : r.message) }
-        return PairingError("Mensaje inesperado durante el emparejamiento: \(m.name)")
+        if case .pairResult(let r) = m { return PairingError(r.message.isEmpty ? String(localized: "Emparejamiento rechazado") : r.message) }
+        return PairingError(String(localized: "Mensaje inesperado durante el emparejamiento: \(m.name)"))
     }
 }
 

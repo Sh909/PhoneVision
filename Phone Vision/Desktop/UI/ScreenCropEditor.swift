@@ -68,7 +68,7 @@ struct ScreenCropEditor: View {
         guard let image else { return "" }
         let w = Int(crop.width * CGFloat(image.width)), h = Int(crop.height * CGFloat(image.height))
         let zoom = 1 / max(crop.width, crop.height)
-        return crop == Self.full ? "Todo (\(image.width)×\(image.height))" : "Zona \(w)×\(h) · zoom \(String(format: "%.1f", zoom))×"
+        return crop == Self.full ? String(localized: "Todo (\(image.width)×\(image.height))") : String(localized: "Zona \(w)×\(h) · zoom \(String(format: "%.1f", zoom))×")
     }
 
     /// Dims what is outside the region and outlines it with handles.

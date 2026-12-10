@@ -117,7 +117,7 @@ final class PhoneClient: ObservableObject {
             settings.pip = pip
             pipeline.pip = pip
             updateOverlay()
-            if pip.enabled != oldValue.enabled { stopPassthroughRecording("cambió la composición") }
+            if pip.enabled != oldValue.enabled { stopPassthroughRecording(String(localized: "cambió la composición")) }
         }
     }
 
@@ -158,13 +158,13 @@ final class PhoneClient: ObservableObject {
             guard canvas != oldValue else { return }
             settings.canvas = canvas
             pipeline.canvas = canvas
-            stopPassthroughRecording("cambió el lienzo")
+            stopPassthroughRecording(String(localized: "cambió el lienzo"))
         }
     }
 
     /// Images are drawn over the output (a recording copying the iPhone stream cannot have them).
     var imagesActive = false {
-        didSet { if imagesActive != oldValue { stopPassthroughRecording("cambió la composición") } }
+        didSet { if imagesActive != oldValue { stopPassthroughRecording(String(localized: "cambió la composición")) } }
     }
 
     /// Size of the picture that goes out (preview, webcam, recording), when it is fixed.
@@ -238,7 +238,7 @@ final class PhoneClient: ObservableObject {
         guard k != mainSource else { return }
         if k == .mac && macCamera == nil { return }
         if k == .screen && screen == nil { return }
-        stopPassthroughRecording("cambió la fuente de video")
+        stopPassthroughRecording(String(localized: "cambió la fuente de video"))
         mainSource = k
         pipeline.mainSource = k
         updateOverlay()
@@ -292,7 +292,8 @@ final class PhoneClient: ObservableObject {
     private var reconnectAttempts = 0
     lazy var receiver = FileReceiver { [settings] kind in kind == "video" ? settings.videosDir : settings.photosDir }
 
-    let desktopName = Host.current().localizedName ?? "Mac"
+    /// The Mac's name as the iPhone shows it (PHONEVISION_DESKTOP_NAME: a neutral name for screenshots).
+    let desktopName = ProcessInfo.processInfo.environment["PHONEVISION_DESKTOP_NAME"] ?? Host.current().localizedName ?? "Mac"
 
     init(trust: TrustStore, settings: DesktopSettings) {
         self.trust = trust
@@ -363,7 +364,7 @@ final class PhoneClient: ObservableObject {
             try await c.open(timeout: 5)
             let ack: HelloAck
             if t.transport == .wifi {
-                guard let fp = fingerprint.get() else { throw TransportError("El iPhone no presentó certificado") }
+                guard let fp = fingerprint.get() else { throw TransportError(String(localized: "El iPhone no presentó certificado")) }
                 c.peerFingerprint = fp
                 let known = trust.find(fp)
                 let first = try await Handshake.asClient(c, deviceName: desktopName, deviceId: trust.desktopId, authToken: known?.token ?? "")
@@ -422,14 +423,14 @@ final class PhoneClient: ObservableObject {
         phoneName = ack.deviceName
         let name = desktopName
         let phone = ack.deviceName.isEmpty ? "el iPhone" : ack.deviceName
-        let token = try await withTimeout(150, "Tiempo de emparejamiento agotado") { [weak self] in
+        let token = try await withTimeout(150, String(localized: "Tiempo de emparejamiento agotado")) { [weak self] in
             try await PairingFlow.desktop(io: c, desktopName: name, phoneFingerprintSeen: fingerprint) {
                 await self?.askPin(phone) ?? nil
             }
         }
         pinPrompt = nil
         if !ack.deviceId.isEmpty && ack.deviceId.caseInsensitiveCompare(fingerprint) != .orderedSame {
-            throw PairingError("El iPhone anunció una identidad distinta de su certificado")
+            throw PairingError(String(localized: "El iPhone anunció una identidad distinta de su certificado"))
         }
         trust.save(TrustedPhone(fingerprint: fingerprint, name: ack.deviceName, token: token, lastHost: host))
         Log.info("Paired with \(ack.deviceName) (\(Fingerprint.display(fingerprint)))")
@@ -525,7 +526,7 @@ final class PhoneClient: ObservableObject {
 
     private func connectionLost(_ c: FramedConnection?, _ e: Error?) {
         guard let c, connection === c else { return }
-        stopPcRecording(reason: "se perdió la conexión")
+        stopPcRecording(reason: String(localized: "se perdió la conexión"))
         stopAudio(nil)
         connection = nil
         tickTimer?.invalidate()
@@ -534,7 +535,7 @@ final class PhoneClient: ObservableObject {
         if userClosed {
             resetState()
         } else {
-            scheduleReconnect(e.map(friendly) ?? "El iPhone cerró la conexión")
+            scheduleReconnect(e.map(friendly) ?? String(localized: "El iPhone cerró la conexión"))
         }
     }
 
@@ -604,11 +605,11 @@ final class PhoneClient: ObservableObject {
         if let ne = e as? NWError {
             switch ne {
             case .posix(let code) where code == .ECONNREFUSED:
-                return "No se pudo conectar: ¿está abierta PhoneVision en el iPhone?"
-            case .posix(let code) where code == .ETIMEDOUT: return "El iPhone no respondió a tiempo"
+                return String(localized: "No se pudo conectar: ¿está abierta PhoneVision en el iPhone?")
+            case .posix(let code) where code == .ETIMEDOUT: return String(localized: "El iPhone no respondió a tiempo")
             case .posix(let code) where code == .ECONNRESET:
-                return "El iPhone cortó la conexión (¿se cerró o pasó a segundo plano PhoneVision en el iPhone?)"
-            case .tls: return "Error de TLS con el iPhone"
+                return String(localized: "El iPhone cortó la conexión (¿se cerró o pasó a segundo plano PhoneVision en el iPhone?)")
+            case .tls: return String(localized: "Error de TLS con el iPhone")
             default: break
             }
         }
@@ -621,7 +622,7 @@ final class PhoneClient: ObservableObject {
         switch m {
         case .streamStarted(let s):
             if let prev = stream, prev.codec != s.codec || prev.width != s.width || prev.height != s.height {
-                stopPcRecording(reason: "cambió el formato del stream")
+                stopPcRecording(reason: String(localized: "cambió el formato del stream"))
             }
             stream = s
             pipeline.setStream(s)
@@ -661,12 +662,12 @@ final class PhoneClient: ObservableObject {
         case .photoResult(let p):
             capture.photos = Array(([p] + capture.photos).prefix(20))
             if !p.error.isEmpty { capture.message = "Foto: \(p.error)" }
-            else if p.fileId.isEmpty { capture.message = "Foto guardada en el iPhone (\(p.width)×\(p.height))" }
-            else { capture.message = "Foto \(p.width)×\(p.height): recibiendo…" }
+            else if p.fileId.isEmpty { capture.message = String(localized: "Foto guardada en el iPhone (\(p.width)×\(p.height))") }
+            else { capture.message = String(localized: "Foto \(p.width)×\(p.height): recibiendo…") }
         case .recordingStatus(let r):
             capture.phoneRecording = r
-            if !r.error.isEmpty { capture.message = "Grabación en el iPhone: \(r.error)" }
-            else if !r.active && !r.fileId.isEmpty { capture.message = "Video guardado en el iPhone: \(r.name)" }
+            if !r.error.isEmpty { capture.message = String(localized: "Grabación en el iPhone: \(r.error)") }
+            else if !r.active && !r.fileId.isEmpty { capture.message = String(localized: "Video guardado en el iPhone: \(r.name)") }
         case .error(let e):
             Log.info("Phone error \(e.code): \(e.message)")
             if e.fatal { error = e.message } else { notice = e.message }
@@ -680,11 +681,11 @@ final class PhoneClient: ObservableObject {
         case .success(let t):
             capture.transfers = Array((capture.transfers.filter { $0.fileId != t.fileId } + [t]).suffix(10))
             if t.done {
-                capture.message = "Guardado en la Mac: \(t.file?.path ?? t.name)"
+                capture.message = String(localized: "Guardado en la Mac: \(t.file?.path ?? t.name)")
                 capture.lastSaved = t.file
             }
         case .failure(let e):
-            capture.message = "Error al guardar: \(e.localizedDescription)"
+            capture.message = String(localized: "Error al guardar: \(e.localizedDescription)")
         }
     }
 
@@ -737,7 +738,7 @@ final class PhoneClient: ObservableObject {
     func takePhoto(destination: CaptureDestination, burst: Int, timerSeconds: Int) {
         photoRequestId += 1
         let id = photoRequestId
-        if timerSeconds > 0 { capture.message = "Foto en \(timerSeconds) s…" }
+        if timerSeconds > 0 { capture.message = String(localized: "Foto en \(timerSeconds) s…") }
         Task {
             if timerSeconds > 0 { try? await Task.sleep(nanoseconds: UInt64(timerSeconds) * 1_000_000_000) }
             send(.takePhoto(TakePhoto(requestId: id, destination: destination, burst: burst)))
@@ -795,9 +796,9 @@ final class PhoneClient: ObservableObject {
         capture.pcRecording = nil
         let saved = rec.close()
         if !saved {
-            capture.message = rec.failure.map { "Error al grabar: \($0)" } ?? "No se grabó nada (no llegó ningún keyframe)"
+            capture.message = rec.failure.map { String(localized: "Error al grabar: \($0)") } ?? String(localized: "No se grabó nada (no llegó ningún keyframe)")
         } else {
-            capture.message = reason.map { "Grabación detenida (\($0)): \(rec.url.lastPathComponent)" } ?? "Grabación guardada: \(rec.url.path)"
+            capture.message = reason.map { String(localized: "Grabación detenida (\($0)): \(rec.url.lastPathComponent)") } ?? String(localized: "Grabación guardada: \(rec.url.path)")
             capture.lastSaved = rec.url
         }
     }
@@ -849,7 +850,7 @@ final class PhoneClient: ObservableObject {
             p.volume = audio.volume
             pipeline.setAudioPlayer(p)
         } catch {
-            audio.error = "No se pudo reproducir el audio: \(error.localizedDescription)"
+            audio.error = String(localized: "No se pudo reproducir el audio: \(error.localizedDescription)")
         }
     }
 }

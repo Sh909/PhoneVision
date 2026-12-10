@@ -124,7 +124,7 @@ final class PhoneServer: ObservableObject {
         state.wifiListening = false
         guard started, wifiEnabled else { return }
         guard let identity = PhoneIdentity.shared.identity else {
-            state.wifiError = "Sin identidad TLS: \(PhoneIdentity.shared.error ?? "?")"
+            state.wifiError = String(localized: "Sin identidad TLS: \(PhoneIdentity.shared.error ?? "?")")
             return
         }
         do {
@@ -175,10 +175,10 @@ final class PhoneServer: ObservableObject {
             do {
                 try await conn.open()
                 let (hello, decision) = try await Handshake.asServer(conn, deviceName: name, deviceId: fingerprint) { h in
-                    if let busyWith { return .reject(.busy, "El iPhone ya está conectado a \(busyWith)") }
+                    if let busyWith { return .reject(.busy, String(localized: "El iPhone ya está conectado a \(busyWith)")) }
                     if !wifi { return .accept }
                     if trusted.isTrusted(desktopId: h.deviceId, token: h.authToken) { return .accept }
-                    if h.deviceId.isEmpty { return .reject(.badRequest, "Falta el identificador del equipo") }
+                    if h.deviceId.isEmpty { return .reject(.badRequest, String(localized: "Falta el identificador del equipo")) }
                     return .requirePairing
                 }
                 if case .requirePairing = decision {
@@ -194,7 +194,7 @@ final class PhoneServer: ObservableObject {
 
     private func startSession(_ conn: FramedConnection, hello: Hello, wifi: Bool) {
         if session != nil {
-            conn.sendControl(.helloAck(HelloAck(accepted: false, errorCode: .busy, errorMessage: "El iPhone ya está ocupado")))
+            conn.sendControl(.helloAck(HelloAck(accepted: false, errorCode: .busy, errorMessage: String(localized: "El iPhone ya está ocupado"))))
             conn.close()
             return
         }
@@ -238,16 +238,16 @@ final class PhoneServer: ObservableObject {
     /// PIN pairing on a fresh Wi-Fi connection. Returns true when the desktop is now trusted.
     private func pair(_ conn: FramedConnection, desktopId: String) async -> Bool {
         do {
-            let first = try await withTimeout(150, "Tiempo de emparejamiento agotado") { try await conn.readControl() }
+            let first = try await withTimeout(150, String(localized: "Tiempo de emparejamiento agotado")) { try await conn.readControl() }
             guard case .pairStart(let start) = first else { conn.close(); return false }
             if !throttle.allowed() {
-                try? await conn.send(.pairResult(PairResult(success: false, message: "Demasiados intentos fallidos. Espera unos minutos.")))
+                try? await conn.send(.pairResult(PairResult(success: false, message: String(localized: "Demasiados intentos fallidos. Espera unos minutos."))))
                 conn.close()
                 return false
             }
             let busy = await MainActor.run { pendingPairing != nil }
             if busy {
-                try? await conn.send(.pairResult(PairResult(success: false, message: "Hay otro emparejamiento en curso")))
+                try? await conn.send(.pairResult(PairResult(success: false, message: String(localized: "Hay otro emparejamiento en curso"))))
                 conn.close()
                 return false
             }
@@ -259,7 +259,7 @@ final class PhoneServer: ObservableObject {
             }
             defer { Task { @MainActor in self.pendingPairing = nil; self.state.pairing = nil } }
             let fp = PhoneIdentity.shared.fingerprint
-            let token = try await withTimeout(150, "Tiempo de emparejamiento agotado") {
+            let token = try await withTimeout(150, String(localized: "Tiempo de emparejamiento agotado")) {
                 try await PairingFlow.phone(io: conn, pin: pin, ownFingerprint: fp) { PairingSecrets.newToken() }
             }
             trustedStore.add(desktopId: desktopId, name: name, token: token)
@@ -282,7 +282,7 @@ final class PhoneServer: ObservableObject {
 
     func rejectPairing() {
         guard let c = pendingPairing else { return }
-        c.sendControl(.pairResult(PairResult(success: false, message: "El usuario rechazó la conexión en el iPhone")))
+        c.sendControl(.pairResult(PairResult(success: false, message: String(localized: "El usuario rechazó la conexión en el iPhone"))))
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { c.close() }
         state.pairing = nil
     }

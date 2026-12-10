@@ -60,7 +60,7 @@ enum SourceKind: String, Codable, CaseIterable, Identifiable, Hashable {
         switch self {
         case .phone: return "iPhone"
         case .mac: return "Mac"
-        case .screen: return "Pantalla"
+        case .screen: return String(localized: "Pantalla")
         }
     }
     /// Cameras (they can carry a person; the screen cannot).

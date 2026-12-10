@@ -115,7 +115,10 @@ Tests/Media/run.sh vcprobe|audioprobe|sync|vidcheck|fdiff …   # webcam virtual
      últimos 30 s, 1 min o 2 min, ⌃⌥⌘S), foto a resolución completa (con temporizador y ráfaga),
      **webcam virtual** y **directo** (RTMP o RTMPS a YouTube, Twitch o cualquier servidor; la clave
      se guarda en el llavero).
-4. **Ajustes** (⌘, o el enlace al pie del panel):
+4. **Ajustes** (engranaje arriba de la barra lateral, ⌘, o el enlace al pie del panel):
+   - **General**: idioma de la app (automático, español o inglés; se aplica al volver a abrirla).
+   - **Guía**: cómo usar cada parte, con capturas de la app en su idioma y marcas numeradas
+     (también en Ayuda, ⌘?).
    - **Transmisión**: presets, resolución, fps, códec y bitrate de lo que envía el iPhone
      («Aplicar» reinicia la cámara un momento; avisa si hay cambios sin aplicar).
    - **Archivos**: carpetas de fotos y videos.
@@ -149,6 +152,20 @@ La Mac publica la cámara **«PhoneVision Camera»** para FaceTime, Zoom, Teams,
 El video se gira derecho y se ajusta a 1920×1080 en la GPU. Sin iPhone conectado, o con la app
 cerrada, muestra «Sin señal». Al recompilar, vuelve a copiar la app a /Applications. Si cambia la
 extensión, macOS pide aprobarla otra vez.
+
+## Idiomas
+
+La Mac y el iPhone están en **español e inglés** y usan el idioma del sistema (si no es ninguno de
+los dos, el primero de la lista de idiomas que lo sea). En la Mac se puede fijar en Ajustes ›
+General; en el iPhone, en Ajustes del iPhone › Apps › PhoneVision › Idioma.
+
+- Los textos están en `Phone Vision/Localizable.xcstrings` (español = idioma base) y los permisos
+  en `InfoPlist.xcstrings`. Los textos en `Text`, `Button`… y `String(localized:)` los encuentra
+  el compilador; los que se eligen al ejecutar (nombres de enums, escenas y perfiles guardados en
+  español) se traducen con `.loc` (`Shared/L10n.swift`) y su clave se añade a mano al catálogo.
+- Los nombres guardados (escenas y perfil predeterminados, tipo de cámara) se guardan siempre en
+  español y se traducen al mostrarlos, para que cambiar de idioma no rompa nada.
+- Las capturas de la guía están en `Phone Vision/Desktop/Guide/guide-<tema>-<es|en>.jpg`.
 
 ## Micrófono virtual
 

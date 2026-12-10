@@ -60,7 +60,7 @@ final class AudioPlayer: @unchecked Sendable {
                                                mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 0, mReserved: 0)
         guard let aac = AVAudioFormat(streamDescription: &asbd),
               let pcm = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: AVAudioChannelCount(channels)),
-              let conv = AVAudioConverter(from: aac, to: pcm) else { throw TransportError("Formato de audio no soportado") }
+              let conv = AVAudioConverter(from: aac, to: pcm) else { throw TransportError(String(localized: "Formato de audio no soportado")) }
         aacFormat = aac
         pcmFormat = pcm
         converter = conv

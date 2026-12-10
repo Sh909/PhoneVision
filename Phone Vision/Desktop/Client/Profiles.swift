@@ -62,8 +62,8 @@ final class Profiles: ObservableObject {
     /// Why switching is not possible now (nil = it is).
     var blockedReason: String? {
         guard let m = model else { return nil }
-        if m.client.capture.pcRecording != nil { return "Detén la grabación para cambiar de perfil" }
-        if m.live.isLive { return "Termina la emisión para cambiar de perfil" }
+        if m.client.capture.pcRecording != nil { return String(localized: "Detén la grabación para cambiar de perfil") }
+        if m.live.isLive { return String(localized: "Termina la emisión para cambiar de perfil") }
         return nil
     }
 
@@ -119,7 +119,7 @@ final class Profiles: ObservableObject {
     }
 
     private func uniqueName(_ base: String) -> String {
-        let b = base.trimmingCharacters(in: .whitespaces).isEmpty ? "Perfil" : base.trimmingCharacters(in: .whitespaces)
+        let b = base.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Perfil") : base.trimmingCharacters(in: .whitespaces)
         var n = b, k = 2
         while profiles.contains(where: { $0.name == n }) { n = "\(b) \(k)"; k += 1 }
         return n

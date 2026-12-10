@@ -63,7 +63,7 @@ struct ImagePanel: View {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.allowedContentTypes = ImageSources.allowedTypes
-        panel.prompt = "Añadir"
+        panel.prompt = String(localized: "Añadir")
         guard panel.runModal() == .OK else { return }
         images.add(panel.urls)
     }

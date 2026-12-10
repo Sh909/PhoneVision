@@ -42,16 +42,16 @@ final class MacMicCapture: NSObject, @unchecked Sendable, AVCaptureAudioDataOutp
     /// Blocks while the microphone opens (call off the main thread).
     func start(deviceID id: String) throws {
         stop()
-        guard let device = AVCaptureDevice(uniqueID: id) else { throw TransportError("El micrófono ya no está conectado") }
+        guard let device = AVCaptureDevice(uniqueID: id) else { throw TransportError(String(localized: "El micrófono ya no está conectado")) }
         let input: AVCaptureDeviceInput
         do { input = try AVCaptureDeviceInput(device: device) } catch {
-            throw TransportError("No se pudo abrir \(device.localizedName): \(error.localizedDescription)")
+            throw TransportError(String(localized: "No se pudo abrir \(device.localizedName): \(error.localizedDescription)"))
         }
         session.beginConfiguration()
         session.inputs.forEach { session.removeInput($0) }
         guard session.canAddInput(input) else {
             session.commitConfiguration()
-            throw TransportError("No se pudo usar \(device.localizedName)")
+            throw TransportError(String(localized: "No se pudo usar \(device.localizedName)"))
         }
         session.addInput(input)
         if session.outputs.isEmpty {

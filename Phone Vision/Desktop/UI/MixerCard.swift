@@ -13,10 +13,10 @@ struct MixerCard: View {
                 VStack(alignment: .leading, spacing: 12) {
                     strip(name: micName, symbol: sources.micMuted ? "mic.slash.fill" : "mic.fill",
                           reading: m.mic, volume: $sources.micVolume, muted: $sources.micMuted,
-                          note: sources.source == .none ? "Sin micrófono: elige uno abajo" : nil)
-                    strip(name: "Audio de la pantalla", symbol: sources.screenMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                          note: sources.source == .none ? String(localized: "Sin micrófono: elige uno abajo") : nil)
+                    strip(name: String(localized: "Audio de la pantalla"), symbol: sources.screenMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                           reading: m.app, volume: $sources.screenVolume, muted: $sources.screenMuted,
-                          note: sources.screenAudioActive ? nil : "Actívalo abajo, en «Audio de la pantalla»")
+                          note: sources.screenAudioActive ? nil : String(localized: "Actívalo abajo, en «Audio de la pantalla»"))
                     Divider()
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -40,9 +40,9 @@ struct MixerCard: View {
 
     private var micName: String {
         switch sources.source {
-        case .phone: return "Micrófono del iPhone"
-        case .mac: return sources.selected?.name ?? "Micrófono de la Mac"
-        case .none: return "Micrófono"
+        case .phone: return String(localized: "Micrófono del iPhone")
+        case .mac: return sources.selected?.name ?? String(localized: "Micrófono de la Mac")
+        case .none: return String(localized: "Micrófono")
         }
     }
 
@@ -91,7 +91,7 @@ struct PeakMeter: View {
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.red, lineWidth: clipped ? 1.5 : 0))
         }
         .frame(height: 8)
-        .accessibilityLabel(String(format: "Nivel %.0f dB, pico %.0f dB", reading.rms, reading.peak))
+        .accessibilityLabel(String(format: String(localized: "Nivel %.0f dB, pico %.0f dB"), reading.rms, reading.peak))
     }
 }
 #endif

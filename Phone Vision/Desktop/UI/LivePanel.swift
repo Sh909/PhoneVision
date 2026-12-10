@@ -33,8 +33,8 @@ struct LivePanel: View {
                 }
             }
             if live.phase == .live {
-                Text(String(format: "%.1f Mbps · %.0f fps · %d perdidos%@", live.stats.kbps / 1000, live.stats.fps, live.stats.dropped,
-                            live.stats.queuedMs > 500 ? String(format: " · red lenta (%.1f s en cola)", live.stats.queuedMs / 1000) : ""))
+                Text(String(format: String(localized: "%.1f Mbps · %.0f fps · %d perdidos%@"), live.stats.kbps / 1000, live.stats.fps, live.stats.dropped,
+                            live.stats.queuedMs > 500 ? String(format: String(localized: " · red lenta (%.1f s en cola)"), live.stats.queuedMs / 1000) : ""))
                     .font(.caption.monospacedDigit()).foregroundStyle(live.stats.queuedMs > 500 ? Color.orange : Color.secondary)
             }
             if case .failed(let e) = live.phase {
@@ -76,11 +76,11 @@ struct LivePanel: View {
 
     private var statusText: String {
         switch live.phase {
-        case .idle: return "Sin emitir"
-        case .connecting: return "Conectando…"
-        case .live: return "EN DIRECTO"
-        case .reconnecting: return "Reconectando…"
-        case .failed: return "No se pudo emitir"
+        case .idle: return String(localized: "Sin emitir")
+        case .connecting: return String(localized: "Conectando…")
+        case .live: return String(localized: "EN DIRECTO")
+        case .reconnecting: return String(localized: "Reconectando…")
+        case .failed: return String(localized: "No se pudo emitir")
         }
     }
 

@@ -38,9 +38,9 @@ enum DeviceThermal {
     static func label() -> String {
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: return "Normal"
-        case .fair: return "Tibio"
-        case .serious: return "Caliente"
-        case .critical: return "Crítico"
+        case .fair: return String(localized: "Tibio")
+        case .serious: return String(localized: "Caliente")
+        case .critical: return String(localized: "Crítico")
         @unknown default: return "?"
         }
     }

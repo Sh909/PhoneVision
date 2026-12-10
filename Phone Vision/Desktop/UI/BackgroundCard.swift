@@ -42,7 +42,7 @@ struct BackgroundCard: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             case .image:
                 HStack {
-                    Text(fx.imageURL?.lastPathComponent ?? "Sin imagen")
+                    Text(fx.imageURL?.lastPathComponent ?? String(localized: "Sin imagen"))
                         .lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(fx.imageURL == nil ? .secondary : .primary)
                     Spacer(minLength: 8)
@@ -132,7 +132,7 @@ struct EqualSegments<T: Hashable>: View {
             ForEach(options, id: \.self) { o in
                 let selected = o == selection
                 Button { selection = o } label: {
-                    Text(title(o))
+                    Text(title(o).loc)
                         .font(.callout)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -142,7 +142,7 @@ struct EqualSegments<T: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(title(o))
+                .accessibilityLabel(title(o).loc)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
         }
@@ -176,29 +176,29 @@ private struct ProcessingTime: View {
     /// Fixed three lines (the panel must not move): Mac cost, iPhone mask, iPhone depth / note.
     @MainActor
     static func lines(_ fx: BackgroundEffects) -> [String] {
-        guard fx.active else { return ["Elige una imagen para activar el efecto."] }
+        guard fx.active else { return [String(localized: "Elige una imagen para activar el efecto.")] }
         let s = fx.processor.stats
-        var out = [s.macMs.map { String(format: "Mac: %.1f ms por fotograma", $0) } ?? "Esperando video…"]
+        var out = [s.macMs.map { String(format: String(localized: "Mac: %.1f ms por fotograma"), $0) } ?? String(localized: "Esperando video…")]
         if fx.source == .chroma {
-            out.append("Croma: la máscara sale del color del fondo")
+            out.append(String(localized: "Croma: la máscara sale del color del fondo"))
             return out
         }
         if fx.macSourceActive {
-            out.append("Cámara de la Mac: la máscara la calcula la Mac")
+            out.append(String(localized: "Cámara de la Mac: la máscara la calcula la Mac"))
             return out
         }
         guard fx.source != .mac else { return out }
         if s.maskFps > 0 {
-            out.append(String(format: "iPhone máscara %@: %.1f ms · %.0f/s · desfase %.0f ms · %.0f KB/s",
+            out.append(String(format: String(localized: "iPhone máscara %@: %.1f ms · %.0f/s · desfase %.0f ms · %.0f KB/s"),
                               s.maskSize ?? "?", s.phoneMaskMs ?? 0, s.maskFps, s.maskOffsetMs ?? 0, s.kbps))
         } else {
-            out.append(s.usingMacFallback ? "Sin máscara del iPhone: la calcula la Mac" : "iPhone: esperando la máscara…")
+            out.append(s.usingMacFallback ? String(localized: "Sin máscara del iPhone: la calcula la Mac") : String(localized: "iPhone: esperando la máscara…"))
         }
         if fx.source == .phoneDepth {
             if s.depthFps > 0 {
-                out.append(String(format: "Profundidad %@: %.1f ms · %.0f/s", s.depthSize ?? "?", s.phoneDepthMs ?? 0, s.depthFps))
+                out.append(String(format: String(localized: "Profundidad %@: %.1f ms · %.0f/s"), s.depthSize ?? "?", s.phoneDepthMs ?? 0, s.depthFps))
             } else {
-                out.append(s.note ?? "Profundidad: esperando… (lente «Principal»)")
+                out.append(s.note ?? String(localized: "Profundidad: esperando… (lente «Principal»)"))
             }
         } else if let n = s.note {
             out.append(n)
@@ -213,7 +213,7 @@ private struct ProcessingTime: View {
 /// (iPhone, Mac camera or screen).
 struct PipCard: View {
     @ObservedObject var client: PhoneClient
-    var title = "Imagen en imagen"
+    var title = String(localized: "Imagen en imagen")
 
     var body: some View {
         Card(title: title) {
@@ -376,7 +376,7 @@ struct SceneBar: View {
         let fill: Color = studio.enabled ? (live ? .red : Color.accentColor) : Color.accentColor
         let button = Button { studio.enabled ? studio.setPreview(s) : scenes.activate(s) } label: {
             HStack(spacing: 6) {
-                Text(s.name).lineLimit(1)
+                Text(s.name.loc).lineLimit(1)
                 if i < 9 { Text("⌘\(i + 1)").font(.caption2.monospacedDigit()).foregroundStyle(filled ? .white.opacity(0.8) : .secondary) }
             }
             .padding(.horizontal, 10).frame(height: 26)
@@ -386,7 +386,7 @@ struct SceneBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(s.name)
+        .accessibilityLabel(s.name.loc)
         .contextMenu {
             Button("Actualizar con lo que se ve ahora") { scenes.updateWithCurrent(s) }
             Button("Eliminar", role: .destructive) { scenes.delete(s) }
@@ -444,7 +444,7 @@ struct CanvasCard: View {
 
     private func label(_ s: CanvasSize) -> String {
         switch s {
-        case .auto: return "Automático"
+        case .auto: return String(localized: "Automático")
         case .landscape1080: return "1920×1080 horizontal"
         case .portrait1080: return "1080×1920 vertical"
         case .landscape720: return "1280×720 horizontal"

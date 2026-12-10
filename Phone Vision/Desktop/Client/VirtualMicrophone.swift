@@ -51,7 +51,7 @@ final class VirtualMicrophone: ObservableObject {
                     running = true
                     error = nil
                 } catch {
-                    self.error = "No se pudo abrir «PhoneVision Micrófono»: \(error.localizedDescription)"
+                    self.error = String(localized: "No se pudo abrir «PhoneVision Micrófono»: \(error.localizedDescription)")
                     running = false
                 }
             }
@@ -68,7 +68,7 @@ final class VirtualMicrophone: ObservableObject {
 
     func install() {
         guard let src = Bundle.main.url(forResource: "PhoneVisionMic", withExtension: "driver") else {
-            error = "La app no incluye el micrófono virtual (vuelve a compilarla)"
+            error = String(localized: "La app no incluye el micrófono virtual (vuelve a compilarla)")
             return
         }
         let dst = "\(Self.installDir)/\(Self.bundleName)"

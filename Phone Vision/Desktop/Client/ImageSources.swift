@@ -156,12 +156,12 @@ final class ImageSources: ObservableObject {
             do {
                 try FileManager.default.copyItem(at: url, to: target)
             } catch {
-                self.error = "No se pudo copiar «\(url.lastPathComponent)»: \(error.localizedDescription)"
+                self.error = String(localized: "No se pudo copiar «\(url.lastPathComponent)»: \(error.localizedDescription)")
                 continue
             }
             guard PictureLoader.load(target) != nil else {
                 try? FileManager.default.removeItem(at: target)
-                self.error = "«\(url.lastPathComponent)» no es una imagen que PhoneVision pueda abrir"
+                self.error = String(localized: "«\(url.lastPathComponent)» no es una imagen que PhoneVision pueda abrir")
                 continue
             }
             var o = ImageOverlay(name: url.deletingPathExtension().lastPathComponent, file: file)

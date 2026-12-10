@@ -34,8 +34,8 @@ final class RTMPClient: @unchecked Sendable {
         case badURL, timeout(String), rejected(String), closed(String)
         var errorDescription: String? {
             switch self {
-            case .badURL: return "La dirección del servidor no es válida (debe empezar por rtmp:// o rtmps://)"
-            case .timeout(let s): return "El servidor no respondió (\(s))"
+            case .badURL: return String(localized: "La dirección del servidor no es válida (debe empezar por rtmp:// o rtmps://)")
+            case .timeout(let s): return String(localized: "El servidor no respondió (\(s))")
             case .rejected(let s): return s
             case .closed(let s): return s
             }
@@ -82,8 +82,8 @@ final class RTMPClient: @unchecked Sendable {
                 c.stateUpdateHandler = { [weak self] state in
                     switch state {
                     case .ready: if once.fire() { cont.resume() }
-                    case .failed(let e), .waiting(let e): if once.fire() { cont.resume(throwing: e) } else { self?.closed("Conexión perdida: \(e.localizedDescription)") }
-                    case .cancelled: if once.fire() { cont.resume(throwing: Failure.closed("Conexión cancelada")) }
+                    case .failed(let e), .waiting(let e): if once.fire() { cont.resume(throwing: e) } else { self?.closed(String(localized: "Conexión perdida: \(e.localizedDescription)")) }
+                    case .cancelled: if once.fire() { cont.resume(throwing: Failure.closed(String(localized: "Conexión cancelada"))) }
                     default: break
                     }
                 }
@@ -114,7 +114,7 @@ final class RTMPClient: @unchecked Sendable {
         sendCommand("FCPublish", transaction: next(), [.null, .string(key)])
         let created = try await command("createStream", [.null])
         guard created.first?.string == "_result", let id = created.dropFirst(3).first?.number else {
-            throw Failure.rejected("El servidor no creó la emisión: \(Self.describe(created))")
+            throw Failure.rejected(String(localized: "El servidor no creó la emisión: \(Self.describe(created))"))
         }
         lock.withLock { streamID = UInt32(id) }
         let status = try await withTimeout(10, "publicar") { [self] in
@@ -126,8 +126,8 @@ final class RTMPClient: @unchecked Sendable {
         let code = status["code"]?.string ?? ""
         guard code == "NetStream.Publish.Start" else {
             throw Failure.rejected(code == "NetStream.Publish.BadName" || code.contains("Denied")
-                ? "El servidor no aceptó la clave de transmisión (\(code))"
-                : "El servidor rechazó la emisión: \(status["description"]?.string ?? code)")
+                ? String(localized: "El servidor no aceptó la clave de transmisión (\(code))")
+                : String(localized: "El servidor rechazó la emisión: \(status["description"]?.string ?? code)"))
         }
     }
 
@@ -204,7 +204,7 @@ final class RTMPClient: @unchecked Sendable {
             if let d = v["description"]?.string { return d }
             if let c = v["code"]?.string { return c }
         }
-        return "sin detalles"
+        return String(localized: "sin detalles")
     }
 
     // MARK: Network
@@ -221,7 +221,7 @@ final class RTMPClient: @unchecked Sendable {
         c.send(content: data, completion: .contentProcessed { [weak self] error in
             guard let self else { return }
             self.lock.lock(); self.pending -= data.count; self.lock.unlock()
-            if let error { self.closed("No se pudo enviar: \(error.localizedDescription)") }
+            if let error { self.closed(String(localized: "No se pudo enviar: \(error.localizedDescription)")) }
         })
     }
 
@@ -230,8 +230,8 @@ final class RTMPClient: @unchecked Sendable {
         c?.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, complete, error in
             guard let self else { return }
             if let data, !data.isEmpty { self.handle(data) }
-            if let error { self.closed("Conexión perdida: \(error.localizedDescription)"); return }
-            if complete { self.closed("El servidor cerró la conexión"); return }
+            if let error { self.closed(String(localized: "Conexión perdida: \(error.localizedDescription)")); return }
+            if complete { self.closed(String(localized: "El servidor cerró la conexión")); return }
             self.receive()
         }
     }
@@ -292,7 +292,7 @@ final class RTMPClient: @unchecked Sendable {
                 if let w {
                     w.resume(returning: info)
                 } else if info["level"]?.string == "error" {
-                    closed("El servidor detuvo la emisión: \(info["description"]?.string ?? info["code"]?.string ?? "error")")
+                    closed(String(localized: "El servidor detuvo la emisión: \(info["description"]?.string ?? info["code"]?.string ?? "error")"))
                 }
             }
         default:

@@ -55,7 +55,7 @@ struct GuidesOverlay: View {
             .fill(Color.black.opacity(0.45), style: FillStyle(eoFill: true))
             Path { p in p.addRect(g) }
                 .stroke(Color.white.opacity(0.8), lineWidth: 1)
-            Text(assists.aspect.rawValue)
+            Text(assists.aspect.rawValue.loc)
                 .font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.8))
                 .position(x: g.maxX - 22, y: g.minY + 10)
         }
@@ -108,7 +108,7 @@ struct LevelGuide: View {
                 .foregroundStyle(Color.white.opacity(0.7))
                 Rectangle().fill(color).frame(width: len * 0.5, height: 2)
                     .rotationEffect(.degrees(flat ? 0 : t))
-                Text(flat ? "Inclinación \(Int(m.pitch))°" : String(format: "%+.1f°", -t))
+                Text(flat ? String(localized: "Inclinación \(Int(m.pitch))°") : String(format: "%+.1f°", -t))
                     .font(.caption.monospacedDigit()).foregroundStyle(color)
                     .frame(width: 110)
                     .padding(.vertical, 2)
@@ -163,7 +163,7 @@ struct AssistPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             Card(title: "Encuadre") {
                 Picker("Guía de proporción", selection: $assists.aspect) {
-                    ForEach(AspectGuide.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(AspectGuide.allCases) { Text($0.rawValue.loc).tag($0) }
                 }
                 Toggle("Cuadrícula (tercios)", isOn: $assists.grid)
                 Toggle("Nivel del horizonte", isOn: $assists.level)
@@ -175,7 +175,7 @@ struct AssistPanel: View {
                 Toggle("Asistencia de enfoque (focus peaking)", isOn: $assists.peaking)
                 if assists.peaking {
                     Picker("Color", selection: $assists.peakingColor) {
-                        ForEach(PeakingColor.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(PeakingColor.allCases) { Text($0.rawValue.loc).tag($0) }
                     }
                     LabeledSlider(title: "Sensibilidad", value: Binding(get: { Float(1 - assists.peakingThreshold) },
                                                                         set: { assists.peakingThreshold = Double(1 - $0) }),

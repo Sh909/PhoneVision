@@ -116,7 +116,7 @@ extension VirtualCameraController: OSSystemExtensionRequestDelegate {
         let ns = error as NSError
         var text = ns.localizedDescription
         if ns.domain == OSSystemExtensionErrorDomain, ns.code == OSSystemExtensionError.unsupportedParentBundleLocation.rawValue {
-            text = "Mueve PhoneVision a la carpeta Aplicaciones y vuelve a intentarlo."
+            text = String(localized: "Mueve PhoneVision a la carpeta Aplicaciones y vuelve a intentarlo.")
         }
         let message = text
         Task { @MainActor in self.install = .failed(message) }
@@ -208,12 +208,12 @@ final class VirtualCameraFeeder: @unchecked Sendable {
         if running { return }
         guard let dev = Self.findDevice() else {
             lastError = "no device"
-            throw TransportError("La cámara virtual no está instalada o todavía no se activó")
+            throw TransportError(String(localized: "La cámara virtual no está instalada o todavía no se activó"))
         }
         // CoreMediaIO directions are from the computer's point of view: the camera's source stream
         // is an input (1); the sink, which receives our frames, is an output (0).
         let streams = Self.objects(dev, kCMIODevicePropertyStreams)
-        guard streams.count >= 2 else { throw TransportError("La cámara virtual no tiene stream de entrada") }
+        guard streams.count >= 2 else { throw TransportError(String(localized: "La cámara virtual no tiene stream de entrada")) }
         let sinkId = streams.first { Self.uint32($0, kCMIOStreamPropertyDirection) == 0 } ?? streams[1]
         var q: Unmanaged<CMSimpleQueue>?
         let status = CMIOStreamCopyBufferQueue(sinkId, { _, _, _ in }, nil, &q)
@@ -221,7 +221,7 @@ final class VirtualCameraFeeder: @unchecked Sendable {
         let startStatus = CMIODeviceStartStream(dev, sinkId)
         guard startStatus == noErr else {
             lastError = "start \(startStatus)"
-            throw TransportError("No se pudo iniciar la cámara virtual (\(startStatus))")
+            throw TransportError(String(localized: "No se pudo iniciar la cámara virtual (\(startStatus))"))
         }
         lock.lock()
         device = dev

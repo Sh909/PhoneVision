@@ -96,8 +96,8 @@ final class ReplayBuffer: @unchecked Sendable {
         case empty, writer(String)
         var errorDescription: String? {
             switch self {
-            case .empty: return "Todavía no hay nada que guardar"
-            case .writer(let s): return "No se pudo guardar la repetición: \(s)"
+            case .empty: return String(localized: "Todavía no hay nada que guardar")
+            case .writer(let s): return String(localized: "No se pudo guardar la repetición: \(s)")
             }
         }
     }

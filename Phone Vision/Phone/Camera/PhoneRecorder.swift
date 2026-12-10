@@ -45,7 +45,7 @@ final class PhoneRecorder: @unchecked Sendable {
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         Self.markRealTime(videoInput)
         videoInput.transform = CGAffineTransform(rotationAngle: CGFloat(rotation) * .pi / 180)
-        guard writer.canAdd(videoInput) else { throw TransportError("El grabador no acepta el video") }
+        guard writer.canAdd(videoInput) else { throw TransportError(String(localized: "El grabador no acepta el video")) }
         videoReceiver = writer.inputPixelBufferReceiver(for: videoInput, pixelBufferAttributes: nil)
         if withAudio {
             let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [
@@ -62,7 +62,7 @@ final class PhoneRecorder: @unchecked Sendable {
         do {
             try writer.start()
         } catch {
-            throw TransportError("No se pudo iniciar la grabación: \(writer.error?.localizedDescription ?? error.localizedDescription)")
+            throw TransportError(String(localized: "No se pudo iniciar la grabación: \(writer.error?.localizedDescription ?? error.localizedDescription)"))
         }
     }
 
@@ -121,7 +121,7 @@ final class PhoneRecorder: @unchecked Sendable {
         let done = DispatchSemaphore(value: 0)
         writer.finishWriting { done.signal() }
         _ = done.wait(timeout: .now() + 10)
-        if writer.status != .completed { error = writer.error?.localizedDescription ?? "La grabación no se cerró bien" }
+        if writer.status != .completed { error = writer.error?.localizedDescription ?? String(localized: "La grabación no se cerró bien") }
         return writer.status == .completed
     }
 }

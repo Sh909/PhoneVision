@@ -16,7 +16,7 @@ enum TextAlign: String, Codable, CaseIterable, Identifiable, Hashable {
 
 /// How a text over the output looks (saved inside its overlay).
 struct TextStyle: Codable, Equatable {
-    var text = "Texto"
+    var text = String(localized: "Texto")
     /// Optional second line, smaller (name + role captions).
     var subtitle = ""
     /// Font family ("" = the system font).
@@ -131,17 +131,17 @@ enum TextRenderer {
         var s = TextStyle()
         switch t {
         case .title:
-            s.text = "Título"
+            s.text = String(localized: "Título")
             s.align = .center
         case .lowerThird:
-            s.text = "Tu nombre"
-            s.subtitle = "Cargo o tema"
+            s.text = String(localized: "Tu nombre")
+            s.subtitle = String(localized: "Cargo o tema")
             s.box = true
             s.boxColor = [0.05, 0.25, 0.55]
             s.boxOpacity = 0.85
             s.shadow = false
         case .banner:
-            s.text = "Ahora volvemos"
+            s.text = String(localized: "Ahora volvemos")
             s.align = .center
             s.box = true
             s.boxColor = [0, 0, 0]

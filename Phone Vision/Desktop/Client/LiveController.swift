@@ -20,10 +20,10 @@ enum LiveService: String, Codable, CaseIterable, Identifiable, Hashable {
     /// Where to find the stream key.
     var keyHelp: String {
         switch self {
-        case .youtube: return "YouTube Studio → Emitir en directo → Clave de transmisión."
-        case .twitch: return "Panel de control del creador → Configuración → Transmisión → Clave de transmisión principal."
-        case .facebook: return "Facebook → Vídeo en directo → Usar clave de transmisión."
-        case .custom: return "La clave o nombre de la emisión que indique tu servidor."
+        case .youtube: return String(localized: "YouTube Studio → Emitir en directo → Clave de transmisión.")
+        case .twitch: return String(localized: "Panel de control del creador → Configuración → Transmisión → Clave de transmisión principal.")
+        case .facebook: return String(localized: "Facebook → Vídeo en directo → Usar clave de transmisión.")
+        case .custom: return String(localized: "La clave o nombre de la emisión que indique tu servidor.")
         }
     }
 }
@@ -127,7 +127,7 @@ final class LiveController: ObservableObject {
 
     func start() {
         guard !isLive else { return }
-        guard hasKey else { phase = .failed("Escribe la clave de transmisión"); return }
+        guard hasKey else { phase = .failed(String(localized: "Escribe la clave de transmisión")); return }
         attempts = 0
         message = nil
         Task { await connect(first: true) }
@@ -139,7 +139,7 @@ final class LiveController: ObservableObject {
         teardown()
         phase = .idle
         startedAt = nil
-        message = "Emisión terminada"
+        message = String(localized: "Emisión terminada")
     }
 
     private func connect(first: Bool) async {
@@ -188,10 +188,10 @@ final class LiveController: ObservableObject {
 
     private func retry(_ reason: String) {
         phase = .reconnecting
-        message = "Se cortó la emisión (\(reason)). Reconectando…"
+        message = String(localized: "Se cortó la emisión (\(reason)). Reconectando…")
         attempts += 1
         guard attempts <= 10 else {
-            phase = .failed("No se pudo reconectar: \(reason)")
+            phase = .failed(String(localized: "No se pudo reconectar: \(reason)"))
             startedAt = nil
             return
         }

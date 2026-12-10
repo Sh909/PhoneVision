@@ -7,14 +7,14 @@ import Network
 extension NWConnection {
     func startAndWait(timeout: Double = 3) async throws {
         let queue = DispatchQueue(label: "pv-tunnel")
-        try await withTimeout(timeout, "Tiempo de conexión agotado") { [self] in
+        try await withTimeout(timeout, String(localized: "Tiempo de conexión agotado")) { [self] in
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
                 let once = OnceFlag()
                 stateUpdateHandler = { state in
                     switch state {
                     case .ready: if once.fire() { cont.resume() }
                     case .failed(let e), .waiting(let e): if once.fire() { cont.resume(throwing: e) }
-                    case .cancelled: if once.fire() { cont.resume(throwing: TransportError("Conexión cancelada")) }
+                    case .cancelled: if once.fire() { cont.resume(throwing: TransportError(String(localized: "Conexión cancelada"))) }
                     default: break
                     }
                 }
@@ -38,7 +38,7 @@ extension NWConnection {
             receive(minimumIncompleteLength: n, maximumLength: n) { data, _, done, e in
                 if let e { cont.resume(throwing: e) }
                 else if let data, data.count == n { cont.resume(returning: data) }
-                else { cont.resume(throwing: TransportError(done ? "Conexión cerrada" : "Lectura incompleta")) }
+                else { cont.resume(throwing: TransportError(done ? String(localized: "Conexión cerrada") : String(localized: "Lectura incompleta"))) }
             }
         }
     }
@@ -72,16 +72,16 @@ enum UsbMux {
     private static func readReply(_ c: NWConnection) async throws -> [String: Any] {
         let header = try await c.receiveExactly(16)
         let len = Int(UInt32(header[0]) | UInt32(header[1]) << 8 | UInt32(header[2]) << 16 | UInt32(header[3]) << 24)
-        guard len >= 16, len < 4 << 20 else { throw TransportError("usbmuxd: respuesta inválida") }
+        guard len >= 16, len < 4 << 20 else { throw TransportError(String(localized: "usbmuxd: respuesta inválida")) }
         let body = try await c.receiveExactly(len - 16)
         guard let dict = try PropertyListSerialization.propertyList(from: body, format: nil) as? [String: Any] else {
-            throw TransportError("usbmuxd: respuesta ilegible")
+            throw TransportError(String(localized: "usbmuxd: respuesta ilegible"))
         }
         return dict
     }
 
     private static func open() async throws -> NWConnection {
-        guard FileManager.default.fileExists(atPath: socketPath) else { throw TransportError("usbmuxd no está disponible") }
+        guard FileManager.default.fileExists(atPath: socketPath) else { throw TransportError(String(localized: "usbmuxd no está disponible")) }
         let c = NWConnection(to: .unix(path: socketPath), using: .tcp)
         try await c.startAndWait()
         return c
@@ -111,14 +111,14 @@ enum UsbMux {
         let c = try await open()
         let swapped = Int((port & 0xFF) << 8 | port >> 8)   // network byte order, as usbmuxd expects
         try await c.sendAsync(try message(["MessageType": "Connect", "DeviceID": deviceId, "PortNumber": swapped], tag: 2))
-        let reply = try await withTimeout(3, "usbmuxd no respondió") { try await readReply(c) }
+        let reply = try await withTimeout(3, String(localized: "usbmuxd no respondió")) { try await readReply(c) }
         let code = reply["Number"] as? Int ?? -1
         guard code == 0 else {
             c.cancel()
             switch code {
-            case 3: throw TransportError("No se pudo conectar: ¿está abierta PhoneVision en el iPhone?")
-            case 2: throw TransportError("El iPhone se desconectó")
-            default: throw TransportError("usbmuxd rechazó la conexión (\(code))")
+            case 3: throw TransportError(String(localized: "No se pudo conectar: ¿está abierta PhoneVision en el iPhone?"))
+            case 2: throw TransportError(String(localized: "El iPhone se desconectó"))
+            default: throw TransportError(String(localized: "usbmuxd rechazó la conexión (\(code))"))
             }
         }
         return c

@@ -574,10 +574,28 @@ Tras un análisis de la interfaz (maqueta aprobada por el usuario):
 - Probado con una copia aislada y el patrón del simulador (todas las pestañas y Ajustes); 0 avisos
   en Mac e iOS; Protocol, Frames, Mixer y Replay → ALL PASSED. Instalada también en el iPhone 15 (Release).
 
+## Idiomas, botón de Ajustes y guía con imágenes (10/12)
+
+- **Botón «Ajustes»** (engranaje) a la izquierda del de la barra lateral. El botón del sistema
+  («Ocultar barra lateral») se cambió por uno propio, «Ocultar»: en español la etiqueta larga
+  empujaba el engranaje al menú «»». Con la barra oculta, «Barra lateral» y «Ajustes» pasan a la
+  barra principal. Quitar el botón del sistema hacía que la columna abriera a 144 px la primera
+  vez: se arregla con `.frame(minWidth: 250)` en su contenido.
+- **Idiomas: español (base) e inglés**, en Mac e iPhone; siguen el idioma del sistema
+  (`CFBundleLocalizations` = es, en: sin él, iOS sin `es.lproj` podía elegir inglés). Ajustes ›
+  General fija el de la Mac (`AppleLanguages` del dominio de la app) y ofrece «Reiniciar ahora».
+  En el iPhone, fila «Idioma» que abre sus Ajustes. ~890 textos; catálogo generado a partir de
+  los `.stringsdata` del compilador más los literales que se buscan con `.loc`.
+- **Guía** (Ajustes › Guía, Ayuda ⌘?): 8 temas con capturas reales en cada idioma y marcas
+  numeradas que coinciden con los pasos. Capturas hechas con la copia aislada y el simulador
+  (`PHONEVISION_DESKTOP_NAME=Mac` para no mostrar el nombre real de la Mac).
+- Probado en los dos idiomas (copia aislada + simulador); 0 avisos en Mac e iOS; Protocol,
+  Frames, Mixer y Replay → ALL PASSED.
+
 ## Para retomar
 
-Estado al cerrar el 10/12: todo guardado en git (`main`, sin remoto). App de la Mac: la del 10/12 con la interfaz reorganizada en
-/Applications (Release); en el iPhone 15, la misma versión (Release, 10/12; falta probarla con la cámara real). PhoneVision ya es un pequeño estudio en directo para
+Estado al cerrar el 10/12: todo guardado en git (`main`, sin remoto). App de la Mac: la del 10/12 con idiomas y guía en
+/Applications (Release); en el iPhone 15, la de la interfaz reorganizada (Release, 10/12; sin los idiomas aún). PhoneVision ya es un pequeño estudio en directo para
 iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,

@@ -44,15 +44,15 @@ final class ReplayController: ObservableObject {
             client.pipeline.replay = b
             error = nil
         } catch {
-            self.error = "No se pudo preparar la repetición: \(error.localizedDescription)"
+            self.error = String(localized: "No se pudo preparar la repetición: \(error.localizedDescription)")
         }
     }
 
     /// Saves what is held now. Returns a short message for the notice.
     @discardableResult
     func save() async -> String {
-        guard enabled, let buffer, let client else { return "Activa la repetición instantánea" }
-        guard !saving else { return "Ya se está guardando" }
+        guard enabled, let buffer, let client else { return String(localized: "Activa la repetición instantánea") }
+        guard !saving else { return String(localized: "Ya se está guardando") }
         saving = true
         defer { saving = false }
         let f = DateFormatter()
@@ -65,7 +65,7 @@ final class ReplayController: ObservableObject {
             lastSaved = url
             error = nil
             Log.info("Replay saved: \(url.lastPathComponent) (\(String(format: "%.1f", duration)) s)")
-            return String(format: "Repetición guardada (%.0f s)", duration)
+            return String(format: String(localized: "Repetición guardada (%.0f s)"), duration)
         } catch {
             let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             self.error = text

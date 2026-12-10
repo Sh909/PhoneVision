@@ -144,12 +144,12 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             let facing: LensFacing = d.position == .front ? .front : (d.position == .back ? .back : .external)
             let name: String
             switch (d.position, d.deviceType) {
-            case (.front, _): name = "Frontal"
+            case (.front, _): name = String(localized: "Frontal")
             case (_, .external): name = d.localizedName
-            case (_, .builtInUltraWideCamera): name = "Gran angular"
-            case (_, .builtInTelephotoCamera): name = "Teleobjetivo"
-            case (_, .builtInWideAngleCamera): name = backVirtual == nil ? "Principal" : "Principal fija"
-            default: name = "Principal"
+            case (_, .builtInUltraWideCamera): name = String(localized: "Gran angular")
+            case (_, .builtInTelephotoCamera): name = String(localized: "Teleobjetivo")
+            case (_, .builtInWideAngleCamera): name = backVirtual == nil ? String(localized: "Principal") : String(localized: "Principal fija")
+            default: name = String(localized: "Principal")
             }
             let mult = Double(d.displayVideoZoomFactorMultiplier)
             var presets: [Float] = []
@@ -208,10 +208,10 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         }
         pattern.stop()
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
-            throw CameraError(code: .cameraUnavailable, message: "Permiso de cámara denegado en el iPhone")
+            throw CameraError(code: .cameraUnavailable, message: String(localized: "Permiso de cámara denegado en el iPhone"))
         }
         guard let entry = entries.first(where: { $0.descriptor.id == requested.cameraId }) ?? entries.first else {
-            throw CameraError(code: .cameraUnavailable, message: "No hay cámaras disponibles")
+            throw CameraError(code: .cameraUnavailable, message: String(localized: "No hay cámaras disponibles"))
         }
         let d = entry.device
         stopPipeline(finishRecording: false)
@@ -221,7 +221,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         let captureH = recording?.height ?? requested.height
         let fps = recording?.fps ?? requested.fps
         guard let format = Self.chooseFormat(d, width: captureW, height: captureH, fps: fps) else {
-            throw CameraError(code: .cameraUnavailable, message: "La cámara no ofrece un formato de video compatible")
+            throw CameraError(code: .cameraUnavailable, message: String(localized: "La cámara no ofrece un formato de video compatible"))
         }
         let maxFps = format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 30
         let actualFps = max(1, min(fps, Int(maxFps)))
@@ -249,7 +249,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
                 let input = try AVCaptureDeviceInput(device: d)
                 guard session.canAddInput(input) else {
                     session.commitConfiguration()
-                    throw CameraError(code: .cameraUnavailable, message: "No se pudo abrir la cámara \(entry.descriptor.name)")
+                    throw CameraError(code: .cameraUnavailable, message: String(localized: "No se pudo abrir la cámara \(entry.descriptor.name)"))
                 }
                 session.addInput(input)
                 videoInput = input
@@ -257,7 +257,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
                 throw e
             } catch {
                 session.commitConfiguration()
-                throw CameraError(code: .cameraUnavailable, message: "No se pudo abrir la cámara: \(error.localizedDescription)")
+                throw CameraError(code: .cameraUnavailable, message: String(localized: "No se pudo abrir la cámara: \(error.localizedDescription)"))
             }
             lockedByTap = false
         }
@@ -282,7 +282,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             d.unlockForConfiguration()
         } catch {
             session.commitConfiguration()
-            throw CameraError(code: .cameraUnavailable, message: "No se pudo configurar la cámara: \(error.localizedDescription)")
+            throw CameraError(code: .cameraUnavailable, message: String(localized: "No se pudo configurar la cámara: \(error.localizedDescription)"))
         } }
         if diagPreset {
             // A session preset picks the size but leaves the camera at its default 30 fps: set the
@@ -399,14 +399,14 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         let current = d.activeFormat.supportedDepthDataFormats
         guard !current.isEmpty else {
             aux.note(d.isVirtualDevice
-                     ? "Este formato de la cámara no da profundidad. Prueba 1080p a 30 fps."
-                     : "La profundidad necesita la lente «Principal» (cámara doble).")
+                     ? String(localized: "Este formato de la cámara no da profundidad. Prueba 1080p a 30 fps.")
+                     : String(localized: "La profundidad necesita la lente «Principal» (cámara doble)."))
             return
         }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         if !session.outputs.contains(depthOutput) {
-            guard session.canAddOutput(depthOutput) else { aux.note("No se pudo añadir la salida de profundidad"); return }
+            guard session.canAddOutput(depthOutput) else { aux.note(String(localized: "No se pudo añadir la salida de profundidad")); return }
             session.addOutput(depthOutput)
         }
         depthOutput.isFilteringEnabled = true
@@ -425,7 +425,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             if let pick { d.activeDepthDataFormat = pick }
             d.unlockForConfiguration()
         } catch {
-            aux.note("No se pudo configurar la profundidad: \(error.localizedDescription)")
+            aux.note(String(localized: "No se pudo configurar la profundidad: \(error.localizedDescription)"))
         }
         if let c = depthOutput.connection(with: .depthData) {
             c.isEnabled = true
@@ -971,12 +971,12 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
             if let data = CIContext().jpegRepresentation(of: image, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) {
                 completion(.success(Photo(jpeg: data, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))))
             } else {
-                completion(.failure(CameraError(code: .unknown, message: "No se pudo generar la foto de prueba")))
+                completion(.failure(CameraError(code: .unknown, message: String(localized: "No se pudo generar la foto de prueba"))))
             }
             return
         }
         guard session.isRunning, photoOutput.connection(with: .video) != nil else {
-            completion(.failure(CameraError(code: .cameraUnavailable, message: "La cámara no está transmitiendo")))
+            completion(.failure(CameraError(code: .cameraUnavailable, message: String(localized: "La cámara no está transmitiendo"))))
             return
         }
         let settings = photoOutput.availablePhotoCodecTypes.contains(.jpeg)
@@ -1005,7 +1005,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
         func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
             if let error { completion(.failure(error)); return }
             guard let data = photo.fileDataRepresentation() else {
-                completion(.failure(CameraError(code: .unknown, message: "La foto no tiene datos")))
+                completion(.failure(CameraError(code: .unknown, message: String(localized: "La foto no tiene datos"))))
                 return
             }
             let dims = photo.resolvedSettings.photoDimensions
@@ -1016,15 +1016,15 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
     // MARK: - Interruptions
 
     @objc private func interrupted(_ n: Notification) {
-        var text = "La cámara del iPhone se pausó"
+        var text = String(localized: "La cámara del iPhone se pausó")
         if let raw = n.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int,
            let reason = AVCaptureSession.InterruptionReason(rawValue: raw) {
             switch reason {
             case .videoDeviceNotAvailableInBackground:
-                text = "PhoneVision pasó a segundo plano en el iPhone: la cámara se pausó hasta que vuelvas a abrir la app"
-            case .videoDeviceInUseByAnotherClient: text = "Otra app está usando la cámara del iPhone"
-            case .videoDeviceNotAvailableDueToSystemPressure: text = "El iPhone está muy caliente: la cámara se pausó"
-            case .audioDeviceInUseByAnotherClient: text = "Otra app está usando el micrófono del iPhone"
+                text = String(localized: "PhoneVision pasó a segundo plano en el iPhone: la cámara se pausó hasta que vuelvas a abrir la app")
+            case .videoDeviceInUseByAnotherClient: text = String(localized: "Otra app está usando la cámara del iPhone")
+            case .videoDeviceNotAvailableDueToSystemPressure: text = String(localized: "El iPhone está muy caliente: la cámara se pausó")
+            case .audioDeviceInUseByAnotherClient: text = String(localized: "Otra app está usando el micrófono del iPhone")
             default: break
             }
         }
@@ -1048,7 +1048,7 @@ final class CameraStreamer: NSObject, @unchecked Sendable {
                 self.session.startRunning()
             }
         }
-        output?.cameraInterruption("Error de la cámara: \(error?.localizedDescription ?? "desconocido")", resumed: false)
+        output?.cameraInterruption(String(localized: "Error de la cámara: \(error?.localizedDescription ?? "desconocido")"), resumed: false)
     }
 }
 

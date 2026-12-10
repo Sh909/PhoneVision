@@ -29,7 +29,7 @@ final class PhoneIdentity {
             let key = try Self.loadOrCreateKey()
             let der = try SelfSignedCertificate.make(privateKey: key, commonName: commonName)
             guard let cert = SecCertificateCreateWithData(nil, der as CFData) else {
-                throw TransportError("No se pudo crear el certificado")
+                throw TransportError(String(localized: "No se pudo crear el certificado"))
             }
             let add: [String: Any] = [
                 kSecClass as String: kSecClassCertificate,
@@ -40,7 +40,7 @@ final class PhoneIdentity {
             guard status == errSecSuccess || status == errSecDuplicateItem else {
                 throw TransportError("Keychain: no se pudo guardar el certificado (\(status))")
             }
-            guard let created = Self.findIdentity() else { throw TransportError("Keychain: no se encontró la identidad") }
+            guard let created = Self.findIdentity() else { throw TransportError(String(localized: "Keychain: no se encontró la identidad")) }
             try use(created)
             return true
         } catch {
@@ -53,7 +53,7 @@ final class PhoneIdentity {
     private func use(_ id: SecIdentity) throws {
         var cert: SecCertificate?
         guard SecIdentityCopyCertificate(id, &cert) == errSecSuccess, let cert else {
-            throw TransportError("La identidad no tiene certificado")
+            throw TransportError(String(localized: "La identidad no tiene certificado"))
         }
         identity = id
         fingerprint = certificateFingerprint(cert)
@@ -113,7 +113,7 @@ enum SelfSignedCertificate {
     static func make(privateKey: SecKey, commonName: String) throws -> Data {
         guard let pub = SecKeyCopyPublicKey(privateKey),
               let point = SecKeyCopyExternalRepresentation(pub, nil) as Data? else {
-            throw TransportError("No se pudo leer la clave pública")
+            throw TransportError(String(localized: "No se pudo leer la clave pública"))
         }
         var serial = [UInt8](repeating: 0, count: 16)
         _ = SecRandomCopyBytes(kSecRandomDefault, 16, &serial)
