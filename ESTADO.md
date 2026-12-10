@@ -3,7 +3,7 @@
 **Alcance (25/11): solo ecosistema Apple, iPhone ↔ Mac.** Se quitaron el soporte de Android
 (adb), las referencias al PC y las pruebas contra Kotlin; la app de iOS es solo para iPhone.
 
-Última actualización: **8 de diciembre de 2026**. Contexto general: [`README.md`](README.md).
+Última actualización: **10 de diciembre de 2026**. Contexto general: [`README.md`](README.md).
 
 ## Resumen
 
@@ -514,6 +514,14 @@ efectos, en la cola `pv-render`, toman siempre el fotograma más reciente.
   la Mac el 2/12 dentro de SwiftUI (`OutlineListCoordinator`, hilo principal).
 - Para comparar versiones sin tocar los ajustes: copiar la app, cambiar `CFBundleIdentifier`, firmar
   con `codesign -f -s -` e importar los ajustes en ese dominio (con `pv.vcam.enabled` apagado).
+
+## Iconos de la barra con color (10/12)
+
+`StatusIcon` (`DesktopRootView.swift`): gris apagado, color activo. Grabar: rojo y parpadeando
+(también con la grabación del iPhone, que entonces detiene); directo: rojo y parpadeando en el
+aire, naranja al conectar o reconectar; webcam virtual verde; modo estudio azul; micrófono
+silenciado rojo. Antes `.tint` no coloreaba los iconos de la barra en macOS 27.
+Probado en una copia con la pantalla y el servidor RTMP de prueba (`Tests/Live/run.sh`).
 
 ## Para retomar
 

@@ -107,24 +107,35 @@ struct DesktopRootView: View {
                 Button { client.takePhoto(destination: .desktop, burst: 1, timerSeconds: 0) } label: {
                     Label("Foto", systemImage: "camera")
                 }.disabled(client.stream == nil || client.videoSource != .phone)
+                // Red and pulsing while recording (on the Mac, or on the iPhone: then it stops that).
+                let macRec = client.capture.pcRecording != nil
+                let phoneRec = client.capture.phoneRecording?.active == true
                 Button {
-                    if client.capture.pcRecording != nil { client.stopPcRecording() } else { client.startPcRecording(.mp4) }
+                    if macRec { client.stopPcRecording() }
+                    else if phoneRec { client.stopPhoneRecording() }
+                    else { client.startPcRecording(.mp4) }
                 } label: {
-                    Label(client.capture.pcRecording != nil ? "Detener" : "Grabar",
-                          systemImage: client.capture.pcRecording != nil ? "stop.circle.fill" : "record.circle")
+                    StatusIcon(title: macRec || phoneRec ? "Detener grabación" : "Grabar",
+                               symbol: macRec || phoneRec ? "record.circle.fill" : "record.circle",
+                               color: macRec || phoneRec ? .red : nil, pulse: macRec || phoneRec)
                 }
-                .tint(client.capture.pcRecording != nil ? .red : nil)
-                .disabled(client.displayStream == nil)
+                .help(macRec ? "Grabando en la Mac: haz clic para detener"
+                      : phoneRec ? "Grabando en el iPhone: haz clic para detener" : "Grabar en la Mac")
+                .disabled(client.displayStream == nil && !phoneRec)
                 Button { client.rotate() } label: { Label("Girar 90°", systemImage: "rotate.right") }
                     .disabled(client.displayStream == nil)
                 Button {
                     if model.vcam.install == .installed { model.vcam.enabled.toggle() } else { tab = .capture; showInspector = true }
                 } label: {
-                    Label("Webcam virtual", systemImage: model.vcam.enabled && model.vcam.connected ? "web.camera.fill" : "web.camera")
+                    StatusIcon(title: "Webcam virtual",
+                               symbol: model.vcam.enabled && model.vcam.connected ? "web.camera.fill" : "web.camera",
+                               color: model.vcam.enabled && model.vcam.connected ? .green : nil)
                 }
-                .tint(model.vcam.enabled && model.vcam.connected ? .green : nil)
-                Toggle(isOn: Binding(get: { model.studio.enabled }, set: { model.studio.enabled = $0 })) {
-                    Label("Modo estudio", systemImage: "rectangle.split.2x1")
+                .help(model.vcam.enabled && model.vcam.connected ? "La webcam virtual está enviando la imagen" : "Webcam virtual apagada")
+                Button { model.studio.enabled.toggle() } label: {
+                    StatusIcon(title: "Modo estudio",
+                               symbol: model.studio.enabled ? "rectangle.split.2x1.fill" : "rectangle.split.2x1",
+                               color: model.studio.enabled ? .blue : nil)
                 }
                 .help("Modo estudio: prepara la siguiente escena en una vista previa y pásala al aire con una transición")
                 ProfilesMenu(profiles: model.profiles)
@@ -222,16 +233,36 @@ struct ProfilesMenu: View {
     }
 }
 
+/// A toolbar icon that shows its state by colour: grey when off, coloured when on (and pulsing
+/// for what is being recorded or broadcast), so it reads at a glance.
+struct StatusIcon: View {
+    let title: String
+    let symbol: String
+    var color: Color? = nil
+    var pulse = false
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary))
+                .symbolEffect(.pulse, options: .repeating, isActive: pulse)
+        }
+    }
+}
+
 /// Mutes the microphone (recordings, live stream, virtual microphone). Red while muted.
 struct MuteToolbarButton: View {
     @ObservedObject var sources: AudioSources
 
     var body: some View {
         Button { sources.micMuted.toggle() } label: {
-            Label(sources.micMuted ? "Activar micrófono" : "Silenciar micrófono",
-                  systemImage: sources.micMuted ? "mic.slash.fill" : "mic")
+            StatusIcon(title: sources.micMuted ? "Activar micrófono" : "Silenciar micrófono",
+                       symbol: sources.micMuted ? "mic.slash.fill" : "mic",
+                       color: sources.micMuted ? .red : nil)
         }
-        .tint(sources.micMuted ? .red : nil)
         .help(sources.micMuted ? "El micrófono está silenciado: haz clic para activarlo" : "Silenciar el micrófono")
     }
 }
@@ -246,11 +277,14 @@ struct LiveToolbarButton: View {
         Button {
             if live.isLive { live.stop() } else if live.hasKey { live.start() } else { openTab() }
         } label: {
-            Label(live.isLive ? "Terminar emisión" : "Emitir en directo",
-                  systemImage: live.isLive ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right")
+            // Red and pulsing on the air; orange while it connects or reconnects.
+            StatusIcon(title: live.isLive ? "Terminar emisión" : "Emitir en directo",
+                       symbol: live.isLive ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right",
+                       color: live.phase == .live ? .red : live.isLive ? .orange : nil,
+                       pulse: live.isLive)
         }
-        .tint(live.phase == .live ? .red : nil)
-        .help(live.isLive ? "Terminar la emisión en directo" : "Emitir en directo")
+        .help(live.phase == .live ? "En directo: haz clic para terminar"
+              : live.isLive ? "Conectando con el servidor… (clic para cancelar)" : "Emitir en directo")
     }
 }
 
