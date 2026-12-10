@@ -572,13 +572,12 @@ Tras un análisis de la interfaz (maqueta aprobada por el usuario):
 - iPhone: fila «Micrófono: Enviando a la Mac/Apagado», botón «Pantalla negra (ahorra batería)»,
   USB «En uso», sin direcciones 169.254.
 - Probado con una copia aislada y el patrón del simulador (todas las pestañas y Ajustes); 0 avisos
-  en Mac e iOS; Protocol, Frames, Mixer y Replay → ALL PASSED. La app del iPhone con estos cambios
-  **no está instalada** aún en el iPhone 15.
+  en Mac e iOS; Protocol, Frames, Mixer y Replay → ALL PASSED. Instalada también en el iPhone 15 (Release).
 
 ## Para retomar
 
 Estado al cerrar el 10/12: todo guardado en git (`main`, sin remoto). App de la Mac: la del 10/12 con la interfaz reorganizada en
-/Applications (Release); en el iPhone 15, la del 10/12 anterior a los retoques de su pantalla (falta instalarla y probarla con la cámara real). PhoneVision ya es un pequeño estudio en directo para
+/Applications (Release); en el iPhone 15, la misma versión (Release, 10/12; falta probarla con la cámara real). PhoneVision ya es un pequeño estudio en directo para
 iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,
