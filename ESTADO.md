@@ -556,7 +556,7 @@ cámara real.
 ## Para retomar
 
 Estado al cerrar el 10/12: todo guardado en git (`main`, sin remoto). App de la Mac: la del 10/12 en
-/Applications (Release); en el iPhone 15, la versión del 1/12 (instalar la nueva y probarla). PhoneVision ya es un pequeño estudio en directo para
+/Applications (Release); en el iPhone 15, también la del 10/12 (Release; falta probarla con la cámara real). PhoneVision ya es un pequeño estudio en directo para
 iPhone + Mac:
 
 - **Fuentes de video:** cámara del iPhone (USB o Wi-Fi), cámaras de la Mac (integrada, USB,
