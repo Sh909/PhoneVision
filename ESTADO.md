@@ -606,13 +606,13 @@ Tras un análisis de la interfaz (maqueta aprobada por el usuario):
 - iPhone: «Normal» (temperatura) no se traducía; ahora sí.
 - Probado: compila sin avisos (Mac e iOS); Protocol, Frames, Mixer y Replay → ALL PASSED; guía vista
   en la app en alemán e inglés (marcas en su sitio), muestras de imágenes en fr, ja, nl, el, ko.
-  **Sin instalar** todavía en /Applications ni en el iPhone.
+  Instalada el 17/12 en /Applications (Release) y en el iPhone 15 (Release).
 
 ## Para retomar
 
-Estado al cerrar el 17/12: los 15 idiomas y la guía con capturas en cada uno están hechos y
-probados, pero **no instalados**: en /Applications y en el iPhone 15 sigue la versión del 10/12
-(español e inglés). Siguiente paso: instalar en la Mac y el iPhone y probar con la cámara real.
+Estado al cerrar el 17/12: todo guardado en git (`main`, sin remoto). La versión con 15 idiomas
+y la guía con capturas en cada uno está instalada en /Applications (Release) y en el iPhone 15
+(Release). Falta probarla con la cámara real del iPhone y ver la app en algún idioma más.
 
 Lo que ya hace la app (un pequeño estudio en directo para
 iPhone + Mac):
