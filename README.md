@@ -171,8 +171,11 @@ General; en el iPhone, en Ajustes del iPhone › Apps › PhoneVision › Idioma
 - La barra lateral calcula su ancho mínimo según lo que miden «Ajustes» y «Ocultar» en el idioma
   (250 en español, 302 en alemán), para que los dos botones quepan.
 - Las capturas de la guía están en `Phone Vision/Desktop/Guide/guide-<tema>-<idioma>.jpg`; si no
-  hay del idioma se usa la inglesa (y si no, la española). Hay de es, en y de. Se hacen con
-  `Tests/GuideShots/guideshots.sh <idioma>` (copia aislada de la app + simulador).
+  hay del idioma se usa la inglesa (y si no, la española). Hay de los 15 idiomas. Se hacen con
+  `Tests/GuideShots/guideshots.sh <idioma>` (copia aislada de la app + simulador). Después,
+  `Tests/GuideShots/gentabs.sh` mide en las imágenes dónde están las pestañas de Ajustes y los
+  títulos de «connect» y regenera `Desktop/UI/GuideMarks.swift`, para que las marcas caigan en su
+  sitio en cada idioma.
 
 ## Micrófono virtual
 

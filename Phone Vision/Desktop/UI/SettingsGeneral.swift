@@ -80,7 +80,7 @@ struct GeneralSettings: View {
 
 /// One topic of the guide: a picture of that part of the app with numbered marks, and what
 /// each number does. The pictures are screenshots in the app's language
-/// (`guide-<name>-<es|en>.jpg`); the marks are drawn on top, so they stay sharp.
+/// (`guide-<name>-<lang>.jpg`); the marks are drawn on top, so they stay sharp.
 private struct GuideTopic: Identifiable, Hashable {
     let id: String
     let title: LocalizedStringKey
@@ -216,15 +216,15 @@ private struct GuidePage: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(topic.title).font(.title.weight(.semibold))
             Text(topic.intro).font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let name = topic.image, let img = GuideImages.image(name) {
+            if let name = topic.image, let (img, lang) = GuideImages.image(name) {
                 HStack(alignment: .top, spacing: 20) {
-                    if let side = topic.side, let s = GuideImages.image(side) {
+                    if let side = topic.side, let (s, _) = GuideImages.image(side) {
                         picture(s, marks: [], height: 420)
                             .overlay(alignment: .topLeading) { GuideMark(number: 1).padding(8) }
                     }
                     // Wide pictures (the window) use the page width; tall ones (the side panel)
                     // keep a readable height.
-                    picture(img, marks: name == "window" ? topic.marks.map { $0.map(GuideImages.windowMark) } : topic.marks,
+                    picture(img, marks: GuideImages.marks(topic.marks, image: name, lang: lang),
                             height: img.size.width > img.size.height * 1.2 ? nil : 480)
                 }
                 .frame(maxWidth: .infinity)
@@ -307,12 +307,37 @@ enum GuideImages {
 
     /// The screenshot in the language the app is showing; languages without their own
     /// screenshots use the English ones (Spanish as a last resort).
-    static func image(_ name: String) -> NSImage? {
-        let lang = AppLanguage.current.rawValue
-        for file in ["guide-\(name)-\(lang)", "guide-\(name)-en", "guide-\(name)-es"] {
-            if let url = Bundle.main.url(forResource: file, withExtension: "jpg"), let img = NSImage(contentsOf: url) { return img }
+    /// Returns the picture and the language it was taken in.
+    static func image(_ name: String) -> (NSImage, String)? {
+        for lang in [AppLanguage.current.rawValue, "en", "es"] {
+            if let url = Bundle.main.url(forResource: "guide-\(name)-\(lang)", withExtension: "jpg"),
+               let img = NSImage(contentsOf: url) { return (img, lang) }
         }
         return nil
+    }
+
+    /// The topic's marks for the picture taken in `lang`. The tabs of the Settings window
+    /// move with the length of their labels, so each mark goes next to its tab's icon
+    /// (`settingsTabs`, measured from the pictures by Tests/GuideShots/gentabs.sh); the same
+    /// for the section titles of "connect" (`connectMarks`).
+    static func marks(_ marks: [CGPoint?], image: String, lang: String) -> [CGPoint?] {
+        switch image {
+        case "window":
+            return marks.map { $0.map(windowMark) }
+        case "settings":
+            guard let tabs = settingsTabs[lang] else { return marks }
+            return marks.enumerated().map { i, p in
+                p.map { i < tabs.count ? CGPoint(x: tabs[i] - 0.045, y: $0.y) : $0 }
+            }
+        case "connect":
+            // Marks 2…4 go just after their section titles, whose length depends on the language.
+            guard let xs = connectMarks[lang] else { return marks }
+            return marks.enumerated().map { i, p in
+                p.map { i >= 1 && i - 1 < xs.count ? CGPoint(x: xs[i - 1], y: $0.y) : $0 }
+            }
+        default:
+            return marks
+        }
     }
 }
 #endif

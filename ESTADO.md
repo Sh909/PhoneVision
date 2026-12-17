@@ -600,26 +600,19 @@ Tras un análisis de la interfaz (maqueta aprobada por el usuario):
 - Ancho mínimo de la barra lateral según el idioma (`DesktopRootView.sidebarMinWidth`): en alemán
   «Einstellungen» sacaba «Ausblenden» de la vista. Las marcas de la imagen «window» de la guía se
   recolocan si la barra es más ancha (`GuideImages.windowMark`).
-- Guía: imagen del idioma → inglesa → española. Hechas las 8 capturas en alemán
-  (`Tests/GuideShots/guideshots.sh de`). Faltan las de los otros 11 idiomas (usan las inglesas).
-- Probado: compila sin avisos (Mac e iOS); Protocol, Frames, Mixer y Replay → ALL PASSED; alemán y
-  japonés vistos en la copia aislada. **Sin instalar** todavía en /Applications ni en el iPhone.
+- Guía: imagen del idioma → inglesa → española. **Capturas de los 15 idiomas** (8 por idioma,
+  `Tests/GuideShots/guideshots.sh`). Las marcas de «settings» y «connect» se colocan por idioma
+  con lo que mide `Tests/GuideShots/gentabs.sh` en las imágenes (`Desktop/UI/GuideMarks.swift`).
+- iPhone: «Normal» (temperatura) no se traducía; ahora sí.
+- Probado: compila sin avisos (Mac e iOS); Protocol, Frames, Mixer y Replay → ALL PASSED; guía vista
+  en la app en alemán e inglés (marcas en su sitio), muestras de imágenes en fr, ja, nl, el, ko.
+  **Sin instalar** todavía en /Applications ni en el iPhone.
 
 ## Para retomar
 
-Estado al cerrar el 16/12: todo guardado en git (`main`, sin remoto). Los 15 idiomas están
-guardados pero **no instalados**: en /Applications y en el iPhone 15 sigue la versión del 10/12
-(español e inglés). Se paró a mitad de las capturas de la guía por idioma.
-
-**Siguiente paso (capturas de la guía):**
-1. Arrancar el simulador iPhone 17 (`xcrun simctl boot 494195A5-…`) con PhoneVision instalado y
-   compilar la Mac en Debug en `$TMPDIR/pv-guideshots/dd` (el script dice el comando).
-2. `Tests/GuideShots/guideshots.sh <idioma>` para fr, it, pt, nl, da, nb, pl, cs, ro, el, ja, ko
-   (y repetir en, porque su barra ahora mide 252). Revisar cada imagen: sin nombre de la Mac ni IP.
-3. Revisar las marcas de «settings»: las pestañas de Ajustes cambian de sitio según el idioma
-   (en alemán «Übertragung» y «Kurzbefehle» son más anchas que en español); quizá marcas por idioma.
-4. Ver la guía en la app en 2–3 idiomas, compilar (0 avisos), tests, limpiar
-   (`defaults delete local.pvtest.ui`, apagar el simulador) e instalar en la Mac y el iPhone.
+Estado al cerrar el 17/12: los 15 idiomas y la guía con capturas en cada uno están hechos y
+probados, pero **no instalados**: en /Applications y en el iPhone 15 sigue la versión del 10/12
+(español e inglés). Siguiente paso: instalar en la Mac y el iPhone y probar con la cámara real.
 
 Lo que ya hace la app (un pequeño estudio en directo para
 iPhone + Mac):
