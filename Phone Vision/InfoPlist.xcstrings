@@ -29,9 +29,33 @@
       "comment" : "Privacy - Camera Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision používá kameru jako zdroj videa."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision bruger kameraet som videokilde."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision verwendet die Kamera als Videoquelle."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το PhoneVision χρησιμοποιεί την κάμερα ως πηγή βίντεο."
+          }
+        },
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "PhoneVision uses the camera as a video source."
           }
         },
@@ -40,6 +64,60 @@
             "state" : "new",
             "value" : "PhoneVision usa las cámaras de la Mac como fuente de video."
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision utilise la caméra comme source vidéo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision usa la fotocamera come sorgente video."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVisionはカメラをビデオソースとして使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision은 카메라를 비디오 소스로 사용합니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision bruker kameraet som videokilde."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision gebruikt de camera als videobron."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision używa kamery jako źródła wideo."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O PhoneVision usa a câmara como fonte de vídeo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision folosește camera ca sursă video."
+          }
         }
       }
     },
@@ -47,9 +125,33 @@
       "comment" : "Privacy - Local Network Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision používá místní síť k nalezení a propojení iPhonu a Macu."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision bruger det lokale netværk til at finde og forbinde iPhone og Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision verwendet das lokale Netzwerk, um iPhone und Mac zu finden und zu verbinden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το PhoneVision χρησιμοποιεί το τοπικό δίκτυο για να βρει και να συνδέσει το iPhone και το Mac."
+          }
+        },
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "PhoneVision uses the local network to find and connect the iPhone and the Mac."
           }
         },
@@ -58,6 +160,60 @@
             "state" : "new",
             "value" : "PhoneVision usa la red local para encontrar y conectar el teléfono con la computadora."
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision utilise le réseau local pour trouver et connecter l’iPhone et le Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision usa la rete locale per trovare e connettere l’iPhone e il Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVisionはiPhoneとMacを見つけて接続するためにローカルネットワークを使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision은 iPhone과 Mac을 찾고 연결하기 위해 로컬 네트워크를 사용합니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision bruker det lokale nettverket til å finne og koble sammen iPhone og Mac."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision gebruikt het lokale netwerk om de iPhone en de Mac te vinden en te verbinden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision używa sieci lokalnej, aby znaleźć i połączyć iPhone’a z Makiem."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O PhoneVision usa a rede local para encontrar e ligar o iPhone e o Mac."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision folosește rețeaua locală pentru a găsi și conecta iPhone-ul și Mac-ul."
+          }
         }
       }
     },
@@ -65,9 +221,33 @@
       "comment" : "Privacy - Microphone Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision používá mikrofon pro zvuk záznamů a živých vysílání."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision bruger mikrofonen til lyden i optagelser og udsendelser."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision verwendet das Mikrofon für den Ton von Aufnahmen und Livestreams."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το PhoneVision χρησιμοποιεί το μικρόφωνο για τον ήχο των εγγραφών και των ζωντανών μεταδόσεων."
+          }
+        },
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "PhoneVision uses the microphone for the audio of recordings and live streams."
           }
         },
@@ -76,6 +256,60 @@
             "state" : "new",
             "value" : "PhoneVision usa el micrófono de la Mac para el audio de las grabaciones."
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision utilise le micro pour l’audio des enregistrements et des directs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision usa il microfono per l’audio delle registrazioni e delle dirette."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVisionは録画とライブ配信のオーディオにマイクを使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision은 녹화와 라이브 방송의 오디오에 마이크를 사용합니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision bruker mikrofonen til lyden i opptak og direktesendinger."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision gebruikt de microfoon voor de audio van opnamen en uitzendingen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision używa mikrofonu do dźwięku nagrań i transmisji na żywo."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O PhoneVision usa o microfone para o áudio das gravações e dos diretos."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision folosește microfonul pentru audio înregistrărilor și transmisiunilor live."
+          }
         }
       }
     },
@@ -83,9 +317,33 @@
       "comment" : "Privacy - Photo Library Additions Usage Description",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision ukládá do Fotek fotky a videa, o které požádáte z Macu."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision gemmer i Fotos de fotos og videoer, du anmoder om fra Mac’en."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision sichert in Fotos die Fotos und Videos, die du vom Mac aus anforderst."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το PhoneVision αποθηκεύει στις Φωτογραφίες τις φωτογραφίες και τα βίντεο που ζητάτε από το Mac."
+          }
+        },
         "en" : {
           "stringUnit" : {
-            "state" : "needs_review",
+            "state" : "translated",
             "value" : "PhoneVision saves to Photos the photos and videos you request from the Mac."
           }
         },
@@ -93,6 +351,60 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "PhoneVision guarda en Fotos las fotos y videos que pides desde la computadora."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision enregistre dans Photos les photos et vidéos que vous demandez depuis le Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision salva in Foto le foto e i video che richiedi dal Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVisionはMacから依頼された写真とビデオを「写真」に保存します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision은 Mac에서 요청한 사진과 비디오를 사진 앱에 저장합니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision lagrer i Bilder bildene og videoene du ber om fra Mac-en."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision bewaart in Foto’s de foto’s en video’s die je vanaf de Mac opvraagt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision zapisuje w Zdjęciach zdjęcia i wideo, o które prosisz z Maca."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O PhoneVision guarda em Fotos as fotos e os vídeos que pede a partir do Mac."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PhoneVision salvează în Poze pozele și video-urile pe care le ceri de pe Mac."
           }
         }
       }

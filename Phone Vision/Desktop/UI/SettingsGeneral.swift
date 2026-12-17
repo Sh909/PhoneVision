@@ -224,7 +224,8 @@ private struct GuidePage: View {
                     }
                     // Wide pictures (the window) use the page width; tall ones (the side panel)
                     // keep a readable height.
-                    picture(img, marks: topic.marks, height: img.size.width > img.size.height * 1.2 ? nil : 480)
+                    picture(img, marks: name == "window" ? topic.marks.map { $0.map(GuideImages.windowMark) } : topic.marks,
+                            height: img.size.width > img.size.height * 1.2 ? nil : 480)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityHidden(true)
@@ -293,10 +294,22 @@ private struct GuideMark: View {
 }
 
 enum GuideImages {
-    /// The screenshot in the language the app is showing (Spanish if there is none).
+    /// The window screenshots are 1280 points wide. Their marks are placed for a 250-point
+    /// sidebar; in languages with a wider sidebar (longer toolbar labels) the preview and the
+    /// scene bar start further right, so marks between the sidebar and the panel move with them.
+    static func windowMark(_ p: CGPoint) -> CGPoint {
+        let window: CGFloat = 1280
+        let s0 = 250 / window, s1 = DesktopRootView.sidebarMinWidth / window  // the sidebar opens at its minimum
+        let right = 1 - DesktopRootView.inspectorWidth / window
+        guard s1 != s0, p.x > s0 - 0.01, p.x < right, p.y > 0.08 else { return p }
+        return CGPoint(x: s1 + (p.x - s0) * (right - s1) / (right - s0), y: p.y)
+    }
+
+    /// The screenshot in the language the app is showing; languages without their own
+    /// screenshots use the English ones (Spanish as a last resort).
     static func image(_ name: String) -> NSImage? {
-        let lang = AppLanguage.current == .en ? "en" : "es"
-        for file in ["guide-\(name)-\(lang)", "guide-\(name)-es"] {
+        let lang = AppLanguage.current.rawValue
+        for file in ["guide-\(name)-\(lang)", "guide-\(name)-en", "guide-\(name)-es"] {
             if let url = Bundle.main.url(forResource: file, withExtension: "jpg"), let img = NSImage(contentsOf: url) { return img }
         }
         return nil

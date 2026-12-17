@@ -56,8 +56,8 @@ struct DesktopRootView: View {
             DeviceSidebar(model: model, client: model.client, macCameras: model.macCameras)
                 // The content's own minimum too: without the system sidebar button the column
                 // opened narrower than its minimum on the first launch.
-                .frame(minWidth: 250)
-                .navigationSplitViewColumnWidth(min: 250, ideal: 260, max: 340)
+                .frame(minWidth: Self.sidebarMinWidth)
+                .navigationSplitViewColumnWidth(min: Self.sidebarMinWidth, ideal: Self.sidebarMinWidth + 10, max: 360)
                 .toolbar(removing: .sidebarToggle)
                 .toolbar {
                     // Language, guide and the rest of the settings, next to the sidebar button.
@@ -183,6 +183,17 @@ struct DesktopRootView: View {
 }
 
 extension DesktopRootView {
+    /// Wide enough for the window buttons plus "Ajustes" and "Ocultar" with their labels in the
+    /// language the app shows (in German they are twice as long as in English; with less room
+    /// the second one moves to a menu nobody finds).
+    static let sidebarMinWidth: CGFloat = {
+        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let labels = [String(localized: "Ajustes"), String(localized: "Ocultar")]
+            .map { max(38, ($0 as NSString).size(withAttributes: [.font: font]).width) }
+            .reduce(0, +)
+        return max(250, (170 + labels).rounded(.up))
+    }()
+
     private var settingsButton: some View {
         OpenSettingsButton(tab: .general) {
             Label("Ajustes", systemImage: "gearshape")

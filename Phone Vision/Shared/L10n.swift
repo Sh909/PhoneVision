@@ -14,8 +14,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     /// Follow the language of the Mac or the iPhone (macOS/iOS pick the first of the user's
     /// preferred languages that the app has).
     case system
-    case es
-    case en
+    case es, en, pt, it, fr, de, el, nl, da, nb, pl, cs, ro, ja, ko
 
     var id: String { rawValue }
 
@@ -25,7 +24,28 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .system: return String(localized: "Automático (idioma del sistema)")
         case .es: return "Español"
         case .en: return "English"
+        case .pt: return "Português"
+        case .it: return "Italiano"
+        case .fr: return "Français"
+        case .de: return "Deutsch"
+        case .el: return "Ελληνικά"
+        case .nl: return "Nederlands"
+        case .da: return "Dansk"
+        case .nb: return "Norsk"
+        case .pl: return "Polski"
+        case .cs: return "Čeština"
+        case .ro: return "Română"
+        case .ja: return "日本語"
+        case .ko: return "한국어"
         }
+    }
+
+    /// The translated language a language code (`pt-PT`, `nb`, `no`…) stands for, if there is one.
+    static func matching(_ code: String) -> AppLanguage? {
+        let base = code.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? code
+        if base == "no" || base == "nn" { return .nb }
+        guard let lang = AppLanguage(rawValue: base), lang != .system else { return nil }
+        return lang
     }
 
     /// The per-app language override macOS reads at launch (`AppleLanguages` in our domain).
@@ -33,7 +53,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         get {
             guard let list = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["AppleLanguages"] as? [String],
                   let first = list.first else { return .system }
-            return first.hasPrefix("en") ? .en : first.hasPrefix("es") ? .es : .system
+            return matching(first) ?? .system
         }
         set {
             if newValue == .system {
@@ -46,6 +66,6 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
     /// The language the app is showing right now (from the bundle's resolved localization).
     static var current: AppLanguage {
-        Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? .en : .es
+        Bundle.main.preferredLocalizations.first.flatMap(matching) ?? .es
     }
 }

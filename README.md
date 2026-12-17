@@ -116,7 +116,7 @@ Tests/Media/run.sh vcprobe|audioprobe|sync|vidcheck|fdiff …   # webcam virtual
      **webcam virtual** y **directo** (RTMP o RTMPS a YouTube, Twitch o cualquier servidor; la clave
      se guarda en el llavero).
 4. **Ajustes** (engranaje arriba de la barra lateral, ⌘, o el enlace al pie del panel):
-   - **General**: idioma de la app (automático, español o inglés; se aplica al volver a abrirla).
+   - **General**: idioma de la app (automático o uno de los 15; se aplica al volver a abrirla).
    - **Guía**: cómo usar cada parte, con capturas de la app en su idioma y marcas numeradas
      (también en Ayuda, ⌘?).
    - **Transmisión**: presets, resolución, fps, códec y bitrate de lo que envía el iPhone
@@ -155,8 +155,10 @@ extensión, macOS pide aprobarla otra vez.
 
 ## Idiomas
 
-La Mac y el iPhone están en **español e inglés** y usan el idioma del sistema (si no es ninguno de
-los dos, el primero de la lista de idiomas que lo sea). En la Mac se puede fijar en Ajustes ›
+La Mac y el iPhone están en **15 idiomas** (los mismos que Studiario): español (base), inglés,
+portugués (europeo), italiano, francés, alemán, griego, neerlandés, danés, noruego (bokmål), polaco,
+checo, rumano, japonés y coreano. Usan el idioma del sistema (si no está, el primero de la lista de
+idiomas que lo esté). En la Mac se puede fijar en Ajustes ›
 General; en el iPhone, en Ajustes del iPhone › Apps › PhoneVision › Idioma.
 
 - Los textos están en `Phone Vision/Localizable.xcstrings` (español = idioma base) y los permisos
@@ -165,7 +167,12 @@ General; en el iPhone, en Ajustes del iPhone › Apps › PhoneVision › Idioma
   español) se traducen con `.loc` (`Shared/L10n.swift`) y su clave se añade a mano al catálogo.
 - Los nombres guardados (escenas y perfil predeterminados, tipo de cámara) se guardan siempre en
   español y se traducen al mostrarlos, para que cambiar de idioma no rompa nada.
-- Las capturas de la guía están en `Phone Vision/Desktop/Guide/guide-<tema>-<es|en>.jpg`.
+- Trato como en Studiario: de/it/nl/da/nb/ro/pl de tú; fr/pt/cs/el de usted; ja/ko cortés.
+- La barra lateral calcula su ancho mínimo según lo que miden «Ajustes» y «Ocultar» en el idioma
+  (250 en español, 302 en alemán), para que los dos botones quepan.
+- Las capturas de la guía están en `Phone Vision/Desktop/Guide/guide-<tema>-<idioma>.jpg`; si no
+  hay del idioma se usa la inglesa (y si no, la española). Hay de es, en y de. Se hacen con
+  `Tests/GuideShots/guideshots.sh <idioma>` (copia aislada de la app + simulador).
 
 ## Micrófono virtual
 
