@@ -509,6 +509,9 @@ What the app does today (a small live studio for iPhone + Mac):
 3. Test in **Zoom** (not installed) and the virtual webcam at 720p.
 4. Next OBS-style ideas: more transitions (slide, wipe, stinger).
 5. Minor: USB microphones and webcams; depth in 4K; Wi-Fi with the iPhone mask.
+6. Website: on Dec 17 https://sh909.github.io/phonevision/ did not show up in web search yet (published
+   that day). The user can request indexing in Google Search Console (URL inspection) and resubmit
+   `sitemap.xml`; check again in a few days.
 
 ### How to test
 
