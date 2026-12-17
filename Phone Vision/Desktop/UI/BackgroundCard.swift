@@ -454,7 +454,7 @@ struct CanvasCard: View {
 #endif
 
 #if os(macOS)
-/// "Audio de las grabaciones": iPhone microphone, a Mac microphone, or none; with a level meter.
+/// "Recording audio": iPhone microphone, a Mac microphone, or none; with a level meter.
 struct AudioSourceCard: View {
     @ObservedObject var sources: AudioSources
 

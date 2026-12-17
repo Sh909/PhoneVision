@@ -76,7 +76,7 @@ struct GeneralSettings: View {
     }
 }
 
-// MARK: - Ajustes › Guía
+// MARK: - Settings › Guide
 
 /// One topic of the guide: a picture of that part of the app with numbered marks, and what
 /// each number does. The pictures are screenshots in the app's language

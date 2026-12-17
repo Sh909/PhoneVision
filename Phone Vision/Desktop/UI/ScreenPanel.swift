@@ -247,7 +247,7 @@ struct ScreenPanel: View {
     }
 }
 /// Audio level bar for a dBFS value (-60 … 0 dB).
-/// Audio › "Audio de la pantalla": the capture's sound, mixed with the microphone.
+/// Audio › "Screen audio": the capture's sound, mixed with the microphone.
 struct ScreenAudioCard: View {
     @ObservedObject var source: ScreenSource
     @ObservedObject var audio: AudioSources

@@ -45,7 +45,7 @@ func gif(width: Int, height: Int, frames: [Frame]) -> Data {
 
 var failures = 0
 func check(_ ok: Bool, _ what: String) {
-    print((ok ? "ok    " : "FALLO ") + what)
+    print((ok ? "PASS " : "FAIL ") + what)
     if !ok { failures += 1 }
 }
 
@@ -71,19 +71,19 @@ try gif(width: 40, height: 40, frames: [
     Frame(x: 30, y: 30, w: 10, h: 10, color: 3, delayCs: 1),
 ]).write(to: small)
 if let p = PictureLoader.load(small) {
-    check(p.isAnimated && p.frames.count == 3, "3 fotogramas (\(p.frames.count))")
-    check(p.size == CGSize(width: 40, height: 40), "tamaño 40×40 (\(p.size))")
+    check(p.isAnimated && p.frames.count == 3, "3 frames (\(p.frames.count))")
+    check(p.size == CGSize(width: 40, height: 40), "size 40×40 (\(p.size))")
     let want = [0.5, 0.75, 0.85]
-    check(zip(p.frameEnds, want).allSatisfy { abs($0 - $1) < 0.001 }, "tiempos 0,5 · 0,25 · 0,1 s (\(p.frameEnds))")
+    check(zip(p.frameEnds, want).allSatisfy { abs($0 - $1) < 0.001 }, "timing 0.5 · 0.25 · 0.1 s (\(p.frameEnds))")
     let last = p.frames[2]
-    check(near(pixel(last, 20, 20), (0, 0, 255)), "último fotograma: el centro sigue azul \(pixel(last, 20, 20))")
-    check(near(pixel(last, 5, 5), (255, 0, 0)), "último fotograma: conserva la esquina roja \(pixel(last, 5, 5))")
-    check(near(pixel(last, 35, 35), (0, 255, 0)), "último fotograma: esquina verde \(pixel(last, 35, 35))")
-    check(near(pixel(p.frames[1], 35, 35), (0, 0, 255)), "segundo fotograma: aún sin verde")
+    check(near(pixel(last, 20, 20), (0, 0, 255)), "last frame: the center is still blue \(pixel(last, 20, 20))")
+    check(near(pixel(last, 5, 5), (255, 0, 0)), "last frame: keeps the red corner \(pixel(last, 5, 5))")
+    check(near(pixel(last, 35, 35), (0, 255, 0)), "last frame: green corner \(pixel(last, 35, 35))")
+    check(near(pixel(p.frames[1], 35, 35), (0, 0, 255)), "second frame: no green yet")
     let idx = [0.0, 0.49, 0.5, 0.6, 0.8, 0.86, 1.36].map { LoadedPicture.frameIndex(ends: p.frameEnds, at: $0) }
-    check(idx == [0, 0, 1, 1, 2, 0, 1], "fotograma según la hora, en bucle (\(idx))")
+    check(idx == [0, 0, 1, 1, 2, 0, 1], "frame by time, looping (\(idx))")
 } else {
-    check(false, "no se pudo abrir el GIF")
+    check(false, "could not open the GIF")
 }
 
 // 2. A large animation is made smaller (at most 1280 px) but keeps its shape.
@@ -93,14 +93,14 @@ try gif(width: 1600, height: 400, frames: [
     Frame(x: 0, y: 0, w: 100, h: 100, color: 2, delayCs: 10),
 ]).write(to: wide)
 if let p = PictureLoader.load(wide) {
-    check(p.size == CGSize(width: 1280, height: 320), "GIF grande reducido a 1280×320 (\(p.size))")
-} else { check(false, "no se pudo abrir el GIF grande") }
+    check(p.size == CGSize(width: 1280, height: 320), "large GIF scaled down to 1280×320 (\(p.size))")
+} else { check(false, "could not open the large GIF") }
 
 // 3. A still picture (and a one-frame GIF) is not an animation.
 let one = out.appendingPathComponent("uno.gif")
 try gif(width: 20, height: 20, frames: [Frame(x: 0, y: 0, w: 20, h: 20, color: 3, delayCs: 0)]).write(to: one)
 let still = PictureLoader.load(one)
-check(still != nil && still?.isAnimated == false && still?.frames.isEmpty == true, "GIF de un fotograma: imagen fija")
+check(still != nil && still?.isAnimated == false && still?.frames.isEmpty == true, "one-frame GIF: still picture")
 
 // 4. Animated PNG written by ImageIO: also plays.
 let apng = out.appendingPathComponent("anim.png")
@@ -114,7 +114,7 @@ if let dest = CGImageDestinationCreateWithURL(apng as CFURL, UTType.png.identifi
     CGImageDestinationFinalize(dest)
 }
 let ap = PictureLoader.load(apng)
-check(ap?.frames.count == 2 && abs((ap?.frameEnds.last ?? 0) - 0.4) < 0.01, "PNG animado: 2 fotogramas, 0,4 s (\(ap?.frameEnds ?? []))")
+check(ap?.frames.count == 2 && abs((ap?.frameEnds.last ?? 0) - 0.4) < 0.01, "animated PNG: 2 frames, 0.4 s (\(ap?.frameEnds ?? []))")
 
-print(failures == 0 ? "Todo bien" : "\(failures) fallos")
+print(failures == 0 ? "ALL PASSED" : "\(failures) FAILURES")
 exit(failures == 0 ? 0 : 1)

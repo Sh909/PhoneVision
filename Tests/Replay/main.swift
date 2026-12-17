@@ -3,7 +3,7 @@ import AVFoundation
 import CoreVideo
 
 var failures = 0
-func check(_ ok: Bool, _ what: String) { print((ok ? "ok    " : "FALLO ") + what); if !ok { failures += 1 } }
+func check(_ ok: Bool, _ what: String) { print((ok ? "PASS " : "FAIL ") + what); if !ok { failures += 1 } }
 let out = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("repeticion.mp4")
 
 let replay = try ReplayBuffer(seconds: 30)
@@ -43,16 +43,16 @@ let done = Done()
 Task.detached {
     do {
         let d = try await replay.save(to: out)
-        check(d > 3.5 && d < 4.2, "guardada: \(String(format: "%.2f", d)) s")
+        check(d > 3.5 && d < 4.2, "saved: \(String(format: "%.2f", d)) s")
         let asset = AVURLAsset(url: out)
         let v = try await asset.loadTracks(withMediaType: .video)
         let a = try await asset.loadTracks(withMediaType: .audio)
-        check(v.count == 1 && a.count == 1, "una pista de vídeo y una de audio")
+        check(v.count == 1 && a.count == 1, "one video track and one audio track")
         if let v = v.first, let a = a.first {
             let vr = try await v.load(.timeRange), ar = try await a.load(.timeRange)
-            print("      vídeo \(String(format: "%.2f", vr.duration.seconds)) s desde \(String(format: "%.2f", vr.start.seconds)), audio \(String(format: "%.2f", ar.duration.seconds)) s desde \(String(format: "%.2f", ar.start.seconds))")
-            check(abs(vr.duration.seconds - ar.duration.seconds) < 0.3, "vídeo y audio duran lo mismo")
-            check(abs(vr.start.seconds - ar.start.seconds) < 0.15, "y empiezan juntos")
+            print("      video \(String(format: "%.2f", vr.duration.seconds)) s from \(String(format: "%.2f", vr.start.seconds)), audio \(String(format: "%.2f", ar.duration.seconds)) s from \(String(format: "%.2f", ar.start.seconds))")
+            check(abs(vr.duration.seconds - ar.duration.seconds) < 0.3, "video and audio last the same")
+            check(abs(vr.start.seconds - ar.start.seconds) < 0.15, "and start together")
             // Every frame and every audio packet decodes.
             let reader = try AVAssetReader(asset: asset)
             let vo = AVAssetReaderTrackOutput(track: v, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
@@ -62,9 +62,9 @@ Task.detached {
             var frames = 0, audioFrames = 0
             while let s = vo.copyNextSampleBuffer() { frames += CMSampleBufferGetNumSamples(s) }
             while let s = ao.copyNextSampleBuffer() { audioFrames += CMSampleBufferGetNumSamples(s) }
-            check(reader.status == .completed, "se lee entera sin errores")
-            check(frames >= 100, "fotogramas decodificados: \(frames)")
-            check(audioFrames > 48_000 * 3, "audio decodificado: \(String(format: "%.2f", Double(audioFrames) / 48_000)) s")
+            check(reader.status == .completed, "reads back fully without errors")
+            check(frames >= 100, "decoded frames: \(frames)")
+            check(audioFrames > 48_000 * 3, "decoded audio: \(String(format: "%.2f", Double(audioFrames) / 48_000)) s")
         }
     } catch {
         check(false, "error: \(error.localizedDescription)")
@@ -74,5 +74,5 @@ Task.detached {
 // AVAssetWriter needs the main run loop turning.
 while !done.value { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 replay.stop()
-print(failures == 0 ? "ALL PASSED" : "\(failures) fallos")
+print(failures == 0 ? "ALL PASSED" : "\(failures) FAILURES")
 exit(failures == 0 ? 0 : 1)

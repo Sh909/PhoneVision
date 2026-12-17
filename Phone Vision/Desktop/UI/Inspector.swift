@@ -36,7 +36,7 @@ struct SourcesPanel: View {
     }
 }
 
-// MARK: - Composición
+// MARK: - Composition
 
 struct CompositionPanel: View {
     @ObservedObject var model: DesktopModel
@@ -69,7 +69,7 @@ struct OutputsPanel: View {
 // MARK: - Ajustes (⌘,)
 
 /// The tabs of the Settings window. Remembered, and chosen by whoever opens it (the gear in
-/// the sidebar opens General, the link under the side panel Transmisión, Help › Guía the guide).
+/// the sidebar opens General, the link under the side panel Streaming, Help › Guide the guide).
 enum SettingsTab: String {
     case general, stream, files, hotkeys, guide
 }

@@ -155,7 +155,7 @@ struct HistogramView: View {
     }
 }
 
-/// "Guías" tab of the inspector.
+/// "Guides" tab of the inspector.
 struct AssistPanel: View {
     @ObservedObject var assists: PreviewAssists
 

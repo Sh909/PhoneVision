@@ -15,7 +15,7 @@ import ImageIO
 
 let args = CommandLine.arguments
 let port = UInt16(args.count > 1 ? args[1] : "19350") ?? 19350
-let expectedKey = args.count > 2 ? args[2] : "prueba"
+let expectedKey = args.count > 2 ? args[2] : "test"
 let outURL = URL(fileURLWithPath: args.count > 3 ? args[3] : "/tmp/pv-live.mp4")
 let maxSeconds = Double(args.count > 4 ? args[4] : "120") ?? 120
 

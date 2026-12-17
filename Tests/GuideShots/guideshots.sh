@@ -1,11 +1,11 @@
 #!/bin/zsh
 # guideshots.sh LANG : screenshots for the in-app guide, in that language (isolated copy + simulator)
-# Necesita: el simulador $SIM arrancado con PhoneVision instalado, y la app de la Mac compilada en $S/dd (ver abajo).
-# Usa una copia aislada (local.pvtest.ui) para no tocar los ajustes de la app real. Al acabar: defaults delete local.pvtest.ui
+# Needs: the $SIM simulator booted with PhoneVision installed, and the Mac app built in $S/dd (see below).
+# Uses an isolated copy (local.pvtest.ui) so the real app's settings are untouched. Afterwards: defaults delete local.pvtest.ui
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 L=$1; S=${PV_WORK:-$TMPDIR/pv-guideshots}; mkdir -p $S/iso; T=$(cd "$(dirname "$0")"; pwd); SIM=494195A5-7083-457C-8445-B6CA712A1A2B
 OUT="/Users/angelf/Documents/Phone Vision/Phone Vision/Desktop/Guide"; mkdir -p $S/gs/$L; G=$S/gs/$L; cd $S
-[ -d "$S/dd/Build/Products/Debug/Phone Vision.app" ] || { echo "Compila antes: xcodebuild -project \"Phone Vision.xcodeproj\" -scheme \"Phone Vision\" -destination platform=macOS -derivedDataPath $S/dd build"; exit 1; }
+[ -d "$S/dd/Build/Products/Debug/Phone Vision.app" ] || { echo "Build first: xcodebuild -project \"Phone Vision.xcodeproj\" -scheme \"Phone Vision\" -destination platform=macOS -derivedDataPath $S/dd build"; exit 1; }
 [ -f mac.pid ] && kill $(cat mac.pid) 2>/dev/null; /bin/sleep 1
 xcrun simctl terminate $SIM com.angelfernandez.phonevision 2>/dev/null; xcrun simctl launch $SIM com.angelfernandez.phonevision -AppleLanguages "($L)" >/dev/null; /bin/sleep 3
 rm -rf iso/pv.app; ditto "dd/Build/Products/Debug/Phone Vision.app" iso/pv.app; plutil -replace CFBundleIdentifier -string local.pvtest.ui iso/pv.app/Contents/Info.plist; codesign -f -s - iso/pv.app 2>/dev/null

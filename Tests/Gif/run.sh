@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Animated GIFs in the «Imagen» tab: frames, timing, partial frames, size limit.   Tests/Gif/run.sh
+# Animated GIFs in the Image tab: frames, timing, partial frames, size limit.   Tests/Gif/run.sh
 set -e
 cd "$(dirname "$0")"
 OUT="${TMPDIR:-/tmp}/pv-tests"; mkdir -p "$OUT"

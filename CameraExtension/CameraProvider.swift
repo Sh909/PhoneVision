@@ -12,7 +12,7 @@ import os
 ///
 /// One device, "PhoneVision Camera", with two streams:
 /// - **source**: what Zoom, FaceTime, OBS, Meet… see. Fixed formats (1080p, 720p) at 30 fps,
-///   NV12. Shows a "Sin señal" card when no frame arrived in the last second.
+///   NV12. Shows a "Sin señal" (no signal) card when no frame arrived in the last second.
 /// - **sink**: the PhoneVision app pushes upright 1920×1080 NV12 frames into it through the
 ///   CoreMediaIO client API. The source scales the latest one to the format the app chose.
 

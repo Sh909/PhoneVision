@@ -29,9 +29,9 @@ struct DotLabelStyle: LabelStyle {
     }
 }
 
-// MARK: - Transmisión
+// MARK: - Streaming
 
-/// Ajustes › Transmisión: what the iPhone sends (presets, size, frame rate, codec, bitrate).
+/// Settings › Streaming: what the iPhone sends (presets, size, frame rate, codec, bitrate).
 struct StreamPanel: View {
     @ObservedObject var client: PhoneClient
     @State private var draft = StreamConfig()
@@ -167,7 +167,7 @@ struct FolderRow: View {
     }
 }
 
-// MARK: - Cámara
+// MARK: - Camera
 
 struct CameraPanel: View {
     @ObservedObject var client: PhoneClient
@@ -596,7 +596,7 @@ struct AudioPanel: View {
 #endif
 
 #if os(macOS)
-/// "Micrófono virtual": install PhoneVision's own audio device once, then send the recordings'
+/// "Virtual microphone": install PhoneVision's own audio device once, then send the recordings'
 /// audio to it so Zoom, FaceTime or Meet can pick it as their microphone.
 struct VirtualMicCard: View {
     @ObservedObject var mic: VirtualMicrophone
@@ -637,7 +637,7 @@ struct VirtualMicCard: View {
 
 #if os(macOS)
 
-/// "Filtros del micrófono": gain, rumble filter, noise gate, compressor and limiter on the
+/// "Microphone filters": gain, rumble filter, noise gate, compressor and limiter on the
 /// chosen microphone (recordings, live stream and virtual microphone), plus macOS's own voice
 /// isolation.
 struct AudioFiltersCard: View {
@@ -709,7 +709,7 @@ struct AudioFiltersCard: View {
 #endif
 
 #if os(macOS)
-/// "Repetición instantánea": keep the last seconds of the program and save them on demand.
+/// "Instant replay": keep the last seconds of the program and save them on demand.
 struct ReplayCard: View {
     @ObservedObject var replay: ReplayController
 
