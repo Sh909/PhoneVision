@@ -610,7 +610,8 @@ Tras un análisis de la interfaz (maqueta aprobada por el usuario):
 
 ## Para retomar
 
-Estado al cerrar el 17/12: todo guardado en git (`main`, sin remoto). La versión con 15 idiomas
+Estado al cerrar el 17/12: todo guardado en git (`main`) y publicado en GitHub: https://github.com/Sh909/PhoneVision
+(público, licencia MIT, 17/12). La versión con 15 idiomas
 y la guía con capturas en cada uno está instalada en /Applications (Release) y en el iPhone 15
 (Release). Falta probarla con la cámara real del iPhone y ver la app en algún idioma más.
 
